@@ -70,11 +70,19 @@ class _AuditListViewState extends State<_AuditListView> {
   List<AuditEntity> _lastAudits = [];
   bool _isFirstLoad = true;
 
+  /// Urutan (berlaku untuk tab All maupun Priority):
+  /// 1. Belum selesai, overdue paling atas (yang paling lama terlambat di atas).
+  /// 2. Belum selesai dan belum lewat, tanggal terdekat dulu.
+  /// 3. Sudah selesai paling bawah; yang baru selesai berada di paling bawah.
   List<AuditEntity> _applyFilter(
     List<AuditEntity> audits, {
     required bool priorityOnly,
   }) {
     final now = DateTime.now();
+    final todayDate = DateTime(now.year, now.month, now.day);
+
+    bool isOverdue(AuditEntity e) =>
+        !e.isFinished && e.date.isBefore(todayDate);
 
     final visibleAudits =
         audits.where((e) {
@@ -85,17 +93,30 @@ class _AuditListViewState extends State<_AuditListView> {
 
     final filtered =
         priorityOnly
-            ? visibleAudits.where((e) {
-              final todayDate = DateTime(now.year, now.month, now.day);
-              final bool isOverdue =
-                  !e.isFinished && e.date.isBefore(todayDate);
-              return e.isPriority || isOverdue;
-            }).toList()
+            ? visibleAudits.where((e) => e.isPriority || isOverdue(e)).toList()
             : List<AuditEntity>.from(visibleAudits);
 
     filtered.sort((a, b) {
-      if (a.isFinished == b.isFinished) return 0;
-      return a.isFinished ? 1 : -1;
+      // 1. Belum selesai di atas, selesai di bawah
+      if (a.isFinished != b.isFinished) return a.isFinished ? 1 : -1;
+
+      // 2. Sudah selesai: yang baru selesai paling bawah.
+      //    Kalau completedAt kosong, pakai tanggal audit sebagai cadangan.
+      if (a.isFinished && b.isFinished) {
+        final aTime = a.completedAt ?? a.date;
+        final bTime = b.completedAt ?? b.date;
+        final byTime = aTime.compareTo(bTime);
+        return byTime != 0 ? byTime : a.title.compareTo(b.title);
+      }
+
+      // 3. Belum selesai: overdue paling atas
+      final aOverdue = isOverdue(a);
+      final bOverdue = isOverdue(b);
+      if (aOverdue != bOverdue) return aOverdue ? -1 : 1;
+
+      // 4. Tanggal terdekat dulu, judul sebagai pemutus seri
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.title.compareTo(b.title);
     });
 
     return filtered;
