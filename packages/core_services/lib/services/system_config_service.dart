@@ -1,3 +1,4 @@
+import 'package:core/core.dart';
 import 'package:core_services/services/api_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,7 +40,7 @@ class SystemConfigService {
     return SystemConfig(
       utcOffsetHours: offset ?? _deviceOffsetHours,
       timeZoneLabel: prefs.getString(_kLabel) ?? '',
-      dateFormat: format ?? 'yyyy-MM-dd',
+      dateFormat: format ?? AppClock.defaultFormat,
     );
   }
 
@@ -65,7 +66,9 @@ class SystemConfigService {
       timeZoneLabel:
           tz?['timeZone']?.toString() ?? cached?.timeZoneLabel ?? '',
       dateFormat:
-          df?['dateFormat']?.toString() ?? cached?.dateFormat ?? 'yyyy-MM-dd',
+          df?['dateFormat']?.toString() ??
+          cached?.dateFormat ??
+          AppClock.defaultFormat,
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -81,6 +84,8 @@ class SystemConfigService {
   Future<Map<String, dynamic>?> _get(String path) async {
     try {
       final res = await apiService.client.get(path);
+      // Log sementara untuk memeriksa key respons. Hapus kalau sudah beres.
+      if (kDebugMode) debugPrint('CONFIG $path -> ${res.data}');
       final body = res.data;
       if (body is! Map) return null;
       final inner = body['data'];

@@ -3,7 +3,11 @@ import 'package:flutter/foundation.dart';
 /// Zona waktu dan format tanggal sistem. Nilainya dari backend
 /// (/api/system-config/timezone dan /date-format), bisa diubah admin.
 abstract final class AppClock {
-  static const String _defaultFormat = 'yyyy-MM-dd';
+  /// Format cadangan, dipakai selama belum ada config dari backend/cache
+  /// atau saat endpoint gagal. Juga dipakai SystemConfigService.
+  /// Ganti ke 'dd MMM yyyy' untuk hasil seperti "27 Aug 2026".
+  static const String defaultFormat = 'dd MMM yyyy';
+  static const String _defaultFormat = defaultFormat;
 
   /// Null berarti belum ada config: pakai zona waktu perangkat.
   static Duration? _offset;
