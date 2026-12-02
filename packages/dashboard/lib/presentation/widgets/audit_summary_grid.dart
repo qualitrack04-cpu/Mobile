@@ -5,9 +5,18 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Empat kartu ringkasan audit dan CAPA di dashboard.
 class AuditSummaryGrid extends StatelessWidget {
-  const AuditSummaryGrid({super.key, required this.summary});
+  const AuditSummaryGrid({
+    super.key,
+    required this.summary,
+    this.onActiveAuditTap,
+    this.onCapaTap,
+  });
 
   final AuditSummary summary;
+
+  final VoidCallback? onActiveAuditTap;
+
+  final VoidCallback? onCapaTap;
 
   static const double _gap = 12;
 
@@ -24,6 +33,7 @@ class AuditSummaryGrid extends StatelessWidget {
         value: summary.activeAudit,
         color: AppColors.action,
         iconBackground: AppColors.action.withValues(alpha: 0.12),
+        onTap: onActiveAuditTap,
       ),
       _SummaryCard(
         icon: Icons.layers_outlined,
@@ -31,6 +41,7 @@ class AuditSummaryGrid extends StatelessWidget {
         value: summary.totalCapa,
         color: AppColors.action,
         iconBackground: AppColors.action.withValues(alpha: 0.12),
+        onTap: onCapaTap,
       ),
       _SummaryCard(
         icon: Icons.pending_outlined,
@@ -38,6 +49,7 @@ class AuditSummaryGrid extends StatelessWidget {
         value: summary.capaOpen,
         color: _amber,
         iconBackground: _amberLight,
+        onTap: onCapaTap,
       ),
       _SummaryCard(
         icon: Icons.cancel_outlined,
@@ -45,6 +57,7 @@ class AuditSummaryGrid extends StatelessWidget {
         value: summary.capaOverdue,
         color: AppColors.danger,
         iconBackground: AppColors.dangerLight,
+        onTap: onCapaTap,
       ),
     ];
 
@@ -64,9 +77,10 @@ class AuditSummaryGrid extends StatelessWidget {
                     for (var j = 0; j < columns; j++) ...[
                       if (j > 0) const SizedBox(width: _gap),
                       Expanded(
-                        child: i + j < cards.length
-                            ? cards[i + j]
-                            : const SizedBox(),
+                        child:
+                            i + j < cards.length
+                                ? cards[i + j]
+                                : const SizedBox(),
                       ),
                     ],
                   ],
@@ -88,8 +102,10 @@ class _SummaryCard extends StatelessWidget {
     required this.value,
     required this.color,
     required this.iconBackground,
+    this.onTap,
   });
 
+  final VoidCallback? onTap;
   final IconData icon;
   final String title;
   final int value;
@@ -100,71 +116,76 @@ class _SummaryCard extends StatelessWidget {
   static const double _iconGap = 10;
 
   @override
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: _iconBox,
-                height: _iconBox,
-                decoration: BoxDecoration(
-                  color: iconBackground,
-                  borderRadius: BorderRadius.circular(1000),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: _iconBox,
+                  height: _iconBox,
+                  decoration: BoxDecoration(
+                    color: iconBackground,
+                    borderRadius: BorderRadius.circular(1000),
+                  ),
+                  child: Icon(icon, size: 15, color: color),
                 ),
-                child: Icon(icon, size: 15, color: color),
-              ),
-              const SizedBox(width: _iconGap),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
+                const SizedBox(width: _iconGap),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      style: GoogleFonts.inter(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          // Angka sejajar dengan awal label, bukan dengan ikon.
-          Padding(
-            padding: const EdgeInsets.only(left: _iconBox + _iconGap),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '$value',
-                style: GoogleFonts.inter(
-                  fontSize: 32,
-                  height: 1.15,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              ],
+            ),
+            // Angka sejajar dengan awal label, bukan dengan ikon.
+            Padding(
+              padding: const EdgeInsets.only(left: _iconBox + _iconGap),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '$value',
+                  style: GoogleFonts.inter(
+                    fontSize: 32,
+                    height: 1.15,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

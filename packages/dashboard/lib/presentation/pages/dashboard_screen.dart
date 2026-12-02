@@ -27,12 +27,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     CapaListPage(),
   ];
 
+  void _selectTab(int index) {
+    setState(() => _currentIndex = index);
+    if (index == 2) GetIt.I<FindingBloc>().add(const LoadFindings());
+    if (index == 3) GetIt.I<CapaBloc>().add(const LoadCapas());
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Dibungkus ValueListenableBuilder: setiap config tanggal/zona waktu
-      // berubah (AppClock.revision naik), halaman selain Dashboard dibuat
-      // ulang lewat key baru sehingga formatnya ikut berubah.
       body: ValueListenableBuilder<int>(
         valueListenable: AppClock.revision,
         builder: (context, rev, _) {
@@ -41,7 +44,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               DashboardPage(
                 isActive: _currentIndex == 0,
-                onOpenAuditPlan: () => setState(() => _currentIndex = 1),
+                onOpenAuditPlan: () => _selectTab(1),
+                onOpenCapa: () => _selectTab(3),
               ),
               for (final page in _otherPages)
                 KeyedSubtree(
@@ -54,11 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       bottomNavigationBar: CustomBottomNavbar(
         currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() => _currentIndex = index);
-          if (index == 2) GetIt.I<FindingBloc>().add(const LoadFindings());
-          if (index == 3) GetIt.I<CapaBloc>().add(const LoadCapas());
-        },
+        onTap: _selectTab,
       ),
     );
   }

@@ -22,12 +22,18 @@ import '../widgets/quality_trend_card.dart';
 import '../widgets/upcoming_audits_card.dart';
 import 'audit_report_page.dart';
 
-/// Halaman utama dashboard. Hanya merakit widget dan menangani navigasi;
-/// data dan state ada di [DashboardViewModel].
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, this.onOpenAuditPlan, this.isActive = true});
+  const DashboardPage({
+    super.key,
+    this.onOpenAuditPlan,
+    this.onOpenCapa,
+    this.isActive = true,
+  });
 
   final VoidCallback? onOpenAuditPlan;
+
+  /// Dipanggil saat card CAPA di Summary Card ditekan.
+  final VoidCallback? onOpenCapa;
 
   /// True saat tab Dashboard sedang terlihat. Dipakai untuk memuat ulang
   /// departemen dan warnanya setiap tab ini dibuka lagi.
@@ -140,7 +146,11 @@ class _DashboardPageState extends State<DashboardPage>
           const SizedBox(height: 24),
           _buildSectionTitle('SUMMARY CARD'),
           const SizedBox(height: 12),
-          AuditSummaryGrid(summary: _viewModel.summary),
+          AuditSummaryGrid(
+            summary: _viewModel.summary,
+            onActiveAuditTap: widget.onOpenAuditPlan,
+            onCapaTap: widget.onOpenCapa,
+          ),
           const SizedBox(height: 24),
           _buildSectionTitle('SPC ANALYSIS'),
           const SizedBox(height: 12),
