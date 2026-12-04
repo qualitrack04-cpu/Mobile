@@ -33,11 +33,26 @@ class _AuditReportPageState extends State<AuditReportPage> {
   String _selectedFilter = 'All';
   String _query = '';
 
+    // Pagination
+  static const int _pageSize = 20;
+  final _scrollController = ScrollController();
+  int _page = 0;
+  bool _hasMore = false;
+  bool _isLoadingMore = false;
+  String? _loadMoreError;
+  int _generation = 0; // untuk membuang respons lama saat reload
+
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() {
       setState(() => _query = _searchController.text.trim().toLowerCase());
+    });
+        _scrollController.addListener(() {
+      if (_scrollController.hasClients &&
+          _scrollController.position.extentAfter < 400) {
+        _loadMore();
+      }
     });
     _load();
   }
@@ -45,29 +60,74 @@ class _AuditReportPageState extends State<AuditReportPage> {
   @override
   void dispose() {
     _searchController.dispose();
+        _scrollController.dispose();
     super.dispose();
   }
 
   // ---------------------------------------------------------------- data
 
   Future<void> _load() async {
+    final generation = ++_generation;
     setState(() {
       _isLoading = true;
       _error = null;
+      _isLoadingMore = false;
+      _loadMoreError = null;
     });
     try {
-  // _load(): error sekarang benar-benar sampai ke UI
-      final data = await _service.getCompletedReports(throwOnError: true);
-      if (!mounted) return;
+      final result = await _service.getCompletedReportsPage(
+        page: 1,
+        size: _pageSize,
+      );
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _reports = data;
+        _reports =
+            result.items.where((r) => r.sessionId.isNotEmpty).toList();
+        _page = 1;
+        _hasMore = result.hasMore;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _error = 'Failed to load audit reports.';
         _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore({bool retry = false}) async {
+    if (_isLoading || _isLoadingMore || !_hasMore) return;
+    // Setelah gagal, scroll tidak memicu ulang otomatis.
+    if (_loadMoreError != null && !retry) return;
+
+    final generation = _generation;
+    setState(() {
+      _isLoadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final result = await _service.getCompletedReportsPage(
+        page: _page + 1,
+        size: _pageSize,
+      );
+      if (!mounted || generation != _generation) return;
+
+      // Buang duplikat kalau data di server bergeser.
+      final seen = _reports.map((r) => r.sessionId).toSet();
+      final fresh = result.items
+          .where((r) => r.sessionId.isNotEmpty && !seen.contains(r.sessionId));
+      setState(() {
+        _reports = [..._reports, ...fresh];
+        _page++;
+        _hasMore = result.hasMore;
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _isLoadingMore = false;
+        _loadMoreError = 'Failed to load more reports.';
       });
     }
   }
@@ -349,18 +409,42 @@ class _AuditReportPageState extends State<AuditReportPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        itemCount: reports.length,
+        itemCount: reports.length + 1, // +1 untuk footer
         itemBuilder: (context, index) {
-          final report = reports[index];
-          return _RowCard(
-            child: AuditReportRow(
-              report: report,
-              onView: () => _viewPdf(report),
-              onDownload: () => _downloadPdf(report),
-            ),
-          );
+          if (index < reports.length) {
+            final report = reports[index];
+            return _RowCard(
+              child: AuditReportRow(
+                report: report,
+                onView: () => _viewPdf(report),
+                onDownload: () => _downloadPdf(report),
+              ),
+            );
+          }
+
+          // Footer: spinner, tombol coba lagi, atau kosong
+          if (_isLoadingMore) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              ),
+            );
+          }
+          if (_loadMoreError != null) {
+            return TextButton(
+              onPressed: () => _loadMore(retry: true),
+              child: Text(_loadMoreError!),
+            );
+          }
+          return const SizedBox.shrink();
         },
       ),
     );

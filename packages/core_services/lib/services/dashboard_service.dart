@@ -391,6 +391,19 @@ class DashboardService {
     }
   }
 
+  /// Satu halaman laporan, untuk halaman "View all reports".
+  Future<PagedResult<CompletedAuditReport>> getCompletedReportsPage({
+    int page = 1,
+    int size = 20,
+  }) async {
+    final result = await apiService.getPage(
+      '/api/audit-reports',
+      page: page,
+      size: size,
+    );
+    return result
+        .map((e) => CompletedAuditReport.fromJson(e as Map<String, dynamic>));
+  }
   // Fungsi 1: Ambil Audit Summary
   Future<AuditSummary> getAuditSummary() async {
     try {
