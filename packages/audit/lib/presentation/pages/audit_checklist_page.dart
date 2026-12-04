@@ -54,6 +54,9 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
   bool _progressLoaded = false;
   bool _isInitializing = true;
   String _existingSummary = '';
+  bool _isSaving = false; // proses simpan ke server berjalan
+  bool _isSummarySheetOpen = false; // sheet summary sedang terbuka
+  bool get _submitLocked => _isSaving || _isSummarySheetOpen;
 
   @override
   void initState() {
@@ -219,7 +222,7 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
             checklist.hasFinding = true;
             checklist.finding = Finding(
               id: f['id'] as String,
-              title: f['title'] as String? ?? '', 
+              title: f['title'] as String? ?? '',
               department: f['department'] as String? ?? '',
               category: FindingCategory(
                 id: (f['categoryId'] ?? '').toString(),
@@ -619,6 +622,8 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
   }
 
   Future<void> _onSubmitChecklist() async {
+    if (_submitLocked) return; // cegah tap ganda / sheet terbuka dua kali
+
     if (_sessionId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -628,90 +633,78 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
       return;
     }
 
-    // --- MULAI PERUBAHAN DI SINI ---
-    // Munculkan Bottom Sheet Audit Summary
-    showModalBottomSheet(
+    setState(() => _isSummarySheetOpen = true);
+
+    final saved = await showModalBottomSheet<bool>(
       context: context,
-      isScrollControlled:
-          true, // PENTING: Agar pop-up bisa terdorong naik saat keyboard HP muncul
-      backgroundColor:
-          Colors
-              .transparent, // Transparan agar sudut melengkung pop-up terlihat
-      builder: (ctx) {
-        return AuditSummaryDialog(
-          initialSummary: _existingSummary,
-          onSave: (summaryText) async {
-            // Tampilkan loading sebentar (opsional tapi disarankan)
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Saving audit results...')),
-            );
-
-            try {
-              // 1. Simpan Audit Summary ke Backend
-              _existingSummary = summaryText; // Simpan secara lokal
-              final apiService = GetIt.instance<ApiService>();
-              final dataSource = ChecklistRemoteDatasource(
-                apiService: apiService,
-              );
-              await dataSource.submitAuditSummary(
-                sessionId: _sessionId!,
-                content: summaryText,
-              );
-
-              // 2. Lanjutkan proses submit checklist seperti biasa
-              final prefs = await SharedPreferences.getInstance();
-
-              // JANGAN hapus session key di sini, karena belum digenerate PDF-nya
-              // await prefs.remove(_sessionKey);
-
-              // Tandai state lokal bahwa aplikasi sudah masuk tahap PREVIEW
-              await prefs.setString('${_sessionKey}_state', 'PREVIEW');
-
-              if (mounted) {
-                // Submit hasil jawaban ke backend tanpa mengubah status audit menjadi finish
-                final datasource = GetIt.instance<ChecklistRemoteDatasource>();
-                await datasource.submitChecklistResponses(
-                  sessionId: _sessionId!,
-                  checklists: _checklists,
-                );
-
-                if (!mounted) return;
-                Navigator.pop(context);
-
-                // Tunggu satu frame agar pop selesai sebelum push
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder:
-                            (_) => BlocProvider.value(
-                              value: GetIt.instance<AuditBloc>(),
-                              child: AuditReportPreviewPage(
-                                audit: widget.audit,
-                                sessionId: _sessionId!,
-                              ),
-                            ),
-                      ),
-                    );
-                  }
-                });
-              }
-            } catch (e) {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Failed to save: $e'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            }
-          },
-        );
-      },
+      isScrollControlled: true,
+      enableDrag: false, // drag-down tidak bisa diblokir saat proses simpan
+      backgroundColor: Colors.transparent,
+      builder:
+          (_) => AuditSummaryDialog(
+            initialSummary: _existingSummary,
+            onSave: _saveSummaryAndSubmit,
+          ),
     );
-    // --- AKHIR PERUBAHAN ---
+
+    if (!mounted) return;
+    setState(() => _isSummarySheetOpen = false);
+
+    if (saved == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder:
+                (_) => BlocProvider.value(
+                  value: GetIt.instance<AuditBloc>(),
+                  child: AuditReportPreviewPage(
+                    audit: widget.audit,
+                    sessionId: _sessionId!,
+                  ),
+                ),
+          ),
+        );
+      });
+    }
+  }
+
+  /// Dipanggil dari tombol Save di sheet. Mengembalikan true kalau sukses.
+  Future<bool> _saveSummaryAndSubmit(String summaryText) async {
+    if (_isSaving) return false;
+    setState(() => _isSaving = true);
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      _existingSummary = summaryText;
+      final datasource = GetIt.instance<ChecklistRemoteDatasource>();
+
+      await datasource.submitAuditSummary(
+        sessionId: _sessionId!,
+        content: summaryText,
+      );
+      await datasource.submitChecklistResponses(
+        sessionId: _sessionId!,
+        checklists: _checklists,
+      );
+
+      // State PREVIEW baru ditandai setelah semuanya sukses.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('${_sessionKey}_state', 'PREVIEW');
+
+      // _isSaving sengaja tetap true: halaman ini akan diganti preview.
+      return true;
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Failed to save: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      if (mounted) setState(() => _isSaving = false); // gagal: boleh coba lagi
+      return false;
+    }
   }
 
   @override
@@ -1020,7 +1013,8 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
           (c) => c.isPassed == false && !c.hasFinding,
         );
         final isComplete = allAnswered && !failWithoutFinding;
-        final canSubmit = isComplete && !isLoading && !_isInitializing;
+        final canSubmit =
+            isComplete && !isLoading && !_isInitializing && !_submitLocked;
 
         void handleSubmitPress() {
           if (isLoading) return;
@@ -1064,7 +1058,10 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        onPressed: () => Navigator.pop(ctx),
+                        onPressed:
+                            (isLoading || _isInitializing || _submitLocked)
+                                ? null
+                                : handleSubmitPress,
                         child: Text(
                           'Understand',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
