@@ -54,17 +54,26 @@ class _CapaFormPageState extends State<CapaFormPage> {
     _titleKey = _guard.register(
       isValid: () => _titleController.text.trim().length >= 5,
       focusNode: _titleFocus,
+      message: 'Title is required (min. 5 characters).',
     );
-    _findingKey = _guard.register(isValid: () => _selectedFindingId != null);
+    _findingKey = _guard.register(
+      isValid: () => _selectedFindingId != null,
+      message: 'Please select a finding.',
+    );
     _descKey = _guard.register(
       isValid: () => _descriptionController.text.trim().length >= 10,
       focusNode: _descriptionFocus,
+      message: 'Description is required (min. 10 characters).',
     );
     _actionKey = _guard.register(
       isValid: () => _actionController.text.trim().length >= 10,
       focusNode: _actionFocus,
+      message: 'Action is required (min. 10 characters).',
     );
-    _picKey = _guard.register(isValid: () => _selectedPicId != null);
+    _picKey = _guard.register(
+      isValid: () => _selectedPicId != null,
+      message: 'Please select a person in charge.',
+    );
 
     if (widget.findingId != null) {
       _selectedFindingId = widget.findingId;

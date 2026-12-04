@@ -70,11 +70,16 @@ class _FindingEditPageState extends State<FindingEditPage> {
     _titleKey = _guard.register(
       isValid: () => _titleController.text.trim().length >= 5,
       focusNode: _titleFocus,
+      message: 'Title is required (min. 5 characters).',
     );
-    _deptKey = _guard.register(isValid: () => _selectedDepartment != null);
+    _deptKey = _guard.register(
+      isValid: () => _selectedDepartment != null,
+      message: 'Please select a department.',
+    );
     _descKey = _guard.register(
       isValid: () => _descriptionController.text.trim().length >= 10,
       focusNode: _descriptionFocus,
+      message: 'Description is required (min. 10 characters).',
     );
 
     // BARU: title dari finding.title (sebelumnya clauseRef)
@@ -1010,12 +1015,26 @@ class _FindingEditPageState extends State<FindingEditPage> {
       blocked: !isLoading && !canSubmit,
       // Kalau form sudah valid tapi belum ada perubahan, tidak ada field
       // yang salah, jadi tap tidak melakukan apa-apa.
-      onBlockedTap: _guard.validateAndFocus,
+      onBlockedTap: () {
+        if (_isFormValid) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('No changes to save.'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+        } else {
+          _guard.validateAndFocus();
+        }
+      },
       child: SizedBox(
         width: double.infinity,
         height: 56,
         child: ElevatedButton(
-          onPressed: (isLoading || !canSubmit) ? null : () => _onSubmit(context),
+          onPressed:
+              (isLoading || !canSubmit) ? null : () => _onSubmit(context),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF0D2B55),
             disabledBackgroundColor: const Color(

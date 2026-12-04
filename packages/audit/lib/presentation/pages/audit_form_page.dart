@@ -94,16 +94,29 @@ class _AuditFormPageState extends State<AuditFormPage> {
     _titleKey = _guard.register(
       isValid: () => _titleController.text.trim().length >= 5,
       focusNode: _titleFocus,
+      message: 'Title is required (min. 5 characters).',
     );
-    _auditorKey = _guard.register(isValid: () => _selectedAuditorId != null);
-    _isoKey = _guard.register(isValid: () => _selectedIso != null);
-    _deptKey = _guard.register(isValid: () => _selectedDepartment != null);
-    _dateKey = _guard.register(isValid: () => _selectedDate != null);
+    _auditorKey = _guard.register(
+      isValid: () => _selectedAuditorId != null,
+      message: 'Please choose an auditor.',
+    );
+    _isoKey = _guard.register(
+      isValid: () => _selectedIso != null,
+      message: 'Please select an ISO template.',
+    );
+    _deptKey = _guard.register(
+      isValid: () => _selectedDepartment != null,
+      message: 'Please select a department.',
+    );
+    _dateKey = _guard.register(
+      isValid: () => _selectedDate != null,
+      message: 'Please select an audit date.',
+    );
     _descKey = _guard.register(
       isValid: () => _descriptionController.text.trim().length >= 10,
       focusNode: _descriptionFocus,
+      message: 'Description is required (min. 10 characters).',
     );
-
     context.read<AuditBloc>().add(const LoadAuditors());
 
     if (_isEdit) {
@@ -926,6 +939,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
         (_selectedDate != null && _selectedDate!.isBefore(today))
             ? _selectedDate!
             : today;
+
     return InkWell(
       key: _dateKey,
       onTap: () async {
@@ -952,51 +966,58 @@ class _AuditFormPageState extends State<AuditFormPage> {
           });
         }
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'DATE',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                      color: AppColors.textSecondary,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'DATE',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    _selectedDate == null
-                        ? 'Select date'
-                        : AppClock.formatDate(_selectedDate!, convert: false),
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color:
-                          _selectedDate == null
-                              ? AppColors.textDisabled
-                              : AppColors.textSecondary,
+                    const SizedBox(height: 10),
+                    Text(
+                      _selectedDate == null
+                          ? 'Select date'
+                          : AppClock.formatDate(_selectedDate!, convert: false),
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color:
+                            _selectedDate == null
+                                ? AppColors.textDisabled
+                                : AppColors.textSecondary,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const Icon(
-                Icons.calendar_today_outlined,
-                color: AppColors.primary,
-              ),
-            ],
-          ),
-          GuardedErrorText(
-            guard: _guard,
-            invalid: () => _selectedDate == null,
-            message: 'Please select a date.',
-          ),
-        ],
+                  ],
+                ),
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
+            GuardedErrorText(
+              guard: _guard,
+              invalid: () => _selectedDate == null,
+              message: 'Please select a date.',
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 class _GuardEntry {
-  _GuardEntry(this.key, this.isValid, this.focusNode);
+  _GuardEntry(this.key, this.isValid, this.focusNode, this.message);
   final GlobalKey key;
   final bool Function() isValid;
   final FocusNode? focusNode;
+  final String message;
 }
 
 /// Mengumpulkan field form (urut dari atas ke bawah) supaya tombol submit
@@ -18,34 +19,54 @@ class FormGuard extends ChangeNotifier {
 
   /// Daftarkan field sesuai urutan tampil. Pasang GlobalKey yang
   /// dikembalikan ke widget pembungkus field tersebut.
-  GlobalKey register({required bool Function() isValid, FocusNode? focusNode}) {
+  /// [message] dipakai untuk notifikasi saat field ini yang belum valid.
+  GlobalKey register({
+    required bool Function() isValid,
+    required String message,
+    FocusNode? focusNode,
+  }) {
     final key = GlobalKey();
-    _entries.add(_GuardEntry(key, isValid, focusNode));
+    _entries.add(_GuardEntry(key, isValid, focusNode, message));
     return key;
   }
 
-  /// Menandai percobaan submit, lalu scroll/fokus ke field pertama yang
-  /// belum valid. Mengembalikan true kalau semua field sudah valid.
-  bool validateAndFocus() {
-    if (!_submitAttempted) {
-      _submitAttempted = true;
-    }
+  /// Dipanggil saat tombol disabled ditekan. Menampilkan notifikasi sesuai
+  /// field, lalu scroll (dan fokus) ke field pertama yang belum valid.
+  /// Mengembalikan true kalau semua field sudah valid.
+  Future<bool> validateAndFocus() async {
+    _submitAttempted = true;
     notifyListeners();
 
     for (final e in _entries) {
       if (e.isValid()) continue;
+
       final ctx = e.key.currentContext;
-      if (e.focusNode == null && ctx != null) {
-        FocusScope.of(ctx).unfocus();
-      }
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          alignment: 0.1,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
+      if (ctx == null) return false;
+
+      ScaffoldMessenger.maybeOf(ctx)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white, size: 18),
+                const SizedBox(width: 10),
+                Expanded(child: Text(e.message)),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
         );
-      }
+
+      if (e.focusNode == null) FocusManager.instance.primaryFocus?.unfocus();
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.15,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
       e.focusNode?.requestFocus();
       return false;
     }

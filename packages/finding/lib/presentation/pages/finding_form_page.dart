@@ -69,12 +69,20 @@ class _FindingFormPageState extends State<FindingFormPage> {
     _titleKey = _guard.register(
       isValid: () => _titleController.text.trim().length >= 5,
       focusNode: _titleFocus,
+      message: 'Title is required (min. 5 characters).',
     );
-    _categoryKey = _guard.register(isValid: () => _selectedCategory != null);
-    _deptKey = _guard.register(isValid: () => _selectedDepartment != null);
+    _categoryKey = _guard.register(
+      isValid: () => _selectedCategory != null,
+      message: 'Please select a category.',
+    );
+    _deptKey = _guard.register(
+      isValid: () => _selectedDepartment != null,
+      message: 'Please select a department.',
+    );
     _descKey = _guard.register(
       isValid: () => _descriptionController.text.trim().length >= 10,
       focusNode: _descriptionFocus,
+      message: 'Description is required (min. 10 characters).',
     );
 
     if (widget.initialDepartment != null) {
