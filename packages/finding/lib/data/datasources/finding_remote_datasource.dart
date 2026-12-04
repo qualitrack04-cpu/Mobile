@@ -4,6 +4,7 @@ import 'package:finding/data/models/finding_model.dart';
 import 'package:finding/domain/entities/finding_severity.dart';
 import 'package:flutter/foundation.dart';
 import 'package:finding/presentation/widgets/finding_category_style.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class FindingRemoteDatasource {
   final ApiService apiService;
@@ -13,20 +14,10 @@ class FindingRemoteDatasource {
   /// GET /api/system-config/finding-categories
   ///
   /// Tanpa cache, karena admin bisa menambah, mengubah, atau menonaktifkan
-  /// kategori kapan saja. Hanya kategori aktif yang dikembalikan.
   Future<List<FindingCategory>> getCategories() async {
-    final res = await apiService.client.get(
-      '/api/system-config/finding-categories',
-    );
-    final body = res.data;
-    final raw =
-        body is List
-            ? body
-            : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
-
+    final raw = await apiService.getAllPages('/api/system-config/finding-categories');
     final active = <FindingCategory>[];
-    final all = <FindingCategory>[]; // termasuk nonaktif, untuk warna
-
+    final all = <FindingCategory>[];
     for (final e in raw) {
       if (e is! Map) continue;
 
@@ -66,11 +57,8 @@ class FindingRemoteDatasource {
 
   Future<List<Map<String, String>>> getEvidences(String findingId) async {
     try {
-      final response = await apiService.client.get(
-        '/api/uploads/finding/$findingId',
-      );
-      final List<dynamic> data = response.data as List<dynamic>;
-      return data.map((e) {
+      final data = await apiService.getAllPages('/api/uploads/finding/$findingId');
+      return data.map((e)  {
         final urlStr = e['url'] as String;
         final id = e['id'] as String? ?? e['fileId'] as String? ?? '';
         var fullUrl =
@@ -103,24 +91,16 @@ class FindingRemoteDatasource {
   }
 
   Future<List<FindingModel>> getFindings({FindingStatus? status}) async {
-    final params = <String, dynamic>{};
-    if (status != null) params['status'] = status.toBackendString();
-
-    final response = await apiService.client.get(
+    final data = await apiService.getAllPages(
       '/api/findings',
-      queryParameters: params.isNotEmpty ? params : null,
+      filters: {if (status != null) 'status': status.toBackendString()},
     );
-
-    final List<dynamic> data = response.data as List<dynamic>;
-    final findings =
-        data
-            .map((json) => FindingModel.fromJson(json as Map<String, dynamic>))
-            .toList();
+    final findings = data
+        .map((json) => FindingModel.fromJson(json as Map<String, dynamic>))
+        .toList();
 
     try {
-      final capaResponse = await apiService.client.get('/api/capas');
-      final capaData = capaResponse.data as List<dynamic>;
-
+      final capaData = await apiService.getAllPages('/api/capas');
       final capaMap = <String, Map<String, dynamic>>{};
       for (final capa in capaData) {
         final fId = capa['findingId'] as String?;

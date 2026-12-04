@@ -3,6 +3,7 @@ import 'package:capa/data/models/capa_model.dart';
 import 'package:dio/dio.dart';
 import 'package:core/core.dart';
 import 'dart:convert';
+import 'package:core_services/services/paged_result.dart';
 
 String _parseError(Object e, String fallback) {
   if (e is DioException) {
@@ -41,15 +42,8 @@ class CapaRemoteDatasource {
   /// GET /api/system-config/capa-statuses. Gagal diam-diam: status lama dipakai.
   Future<void> syncStatuses() async {
     try {
-      final res = await apiService.client.get(
-        '/api/system-config/capa-statuses',
-      );
-      final body = res.data;
       final raw =
-          body is List
-              ? body
-              : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
-
+          await apiService.getAllPages('/api/system-config/capa-statuses');
       final list = <CapaStatusInfo>[];
       for (final e in raw) {
         if (e is! Map) continue;
@@ -75,10 +69,8 @@ class CapaRemoteDatasource {
   // GET /api/capas
   Future<List<CapaModel>> getCapas() async {
     try {
-      // Status dimuat dulu (paralel) supaya registry siap sebelum CapaModel di-parse.
-      final (response, _) =
-          await (apiService.client.get('/api/capas'), syncStatuses()).wait;
-      final data = response.data as List<dynamic>;
+      final (data, _) =
+          await (apiService.getAllPages('/api/capas'), syncStatuses()).wait;
       return data
           .map((json) => CapaModel.fromJson(json as Map<String, dynamic>))
           .toList();

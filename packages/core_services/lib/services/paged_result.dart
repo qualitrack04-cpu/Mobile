@@ -89,18 +89,35 @@ extension ApiServicePaging on ApiService {
 
   /// Mengambil semua halaman secara berurutan. Dipakai untuk agregasi di
   /// sisi klien (tren, ringkasan), bukan untuk daftar yang di-scroll.
+  /// Mengambil semua halaman secara berurutan. Dipakai untuk dropdown,
+  /// agregasi, dan daftar yang disortir/difilter di sisi klien.
   Future<List<dynamic>> getAllPages(
     String path, {
     Map<String, dynamic>? filters,
     int size = Pagination.maxPageSize,
+    int maxPages = 200,
   }) async {
     final all = <dynamic>[];
+    final seen = <Object>{};
     var page = 1;
-    while (true) {
-      final result = await getPage(path, page: page, size: size, filters: filters);
-      all.addAll(result.items);
-      if (!result.hasMore) return all;
+    while (page <= maxPages) {
+      final result =
+          await getPage(path, page: page, size: size, filters: filters);
+      for (final item in result.items) {
+        // Offset pagination bisa bergeser jika data berubah antar-request.
+        final id = item is Map ? item['id'] : null;
+        if (id != null && !seen.add(id)) continue;
+        all.add(item);
+      }
+      if (!result.hasMore || result.items.isEmpty) return all;
       page++;
     }
+    throw const PaginationException('Too many pages.');
+  }
+
+  /// Total hasil sesuai filter tanpa mengunduh datanya (pageSize=1).
+  Future<int> getTotalCount(String path, {Map<String, dynamic>? filters}) async {
+    final result = await getPage(path, page: 1, size: 1, filters: filters);
+    return result.totalCount;
   }
 }

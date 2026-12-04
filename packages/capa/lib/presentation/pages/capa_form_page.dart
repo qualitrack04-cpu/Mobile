@@ -7,6 +7,7 @@ import 'package:capa/presentation/bloc/capa_event.dart';
 import 'package:capa/presentation/bloc/capa_state.dart';
 import 'package:core/core.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class CapaFormPage extends StatefulWidget {
   final String? findingId;
@@ -70,15 +71,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
 
     // Load findings
     try {
-      final fRes = await api.client.get('/api/findings/without-capa');
-      final dynamic fData = fRes.data;
-      final findingsRaw =
-          fData is List
-              ? fData
-              : (fData is Map && fData['data'] is List)
-              ? fData['data'] as List<dynamic>
-              : <dynamic>[];
-
+      final findingsRaw = await api.getAllPages('/api/findings/without-capa');
       fetchedFindings =
           findingsRaw.map((f) {
             final title = f['title'] as String? ?? '';
@@ -90,11 +83,8 @@ class _CapaFormPageState extends State<CapaFormPage> {
       errors.add('Failed to load findings.');
     }
 
-    // Load users (PIC Candidates)
     try {
-      final uRes = await api.client.get('/api/users/pic-candidates');
-      final usersRaw = uRes.data['data'] as List<dynamic>? ?? [];
-
+      final usersRaw = await api.getAllPages('/api/users/pic-candidates');
       fetchedUsers =
           usersRaw
               .map(

@@ -1,6 +1,7 @@
 import 'package:core_services/services/api_service.dart';
 import 'package:audit/domain/entities/auditor_entity.dart';
 import 'package:dio/dio.dart';
+import 'package:core_services/services/paged_result.dart';
 
 String _parseAuditorError(Object e) {
   const fallback = 'Failed to load auditors. Please try again.';
@@ -31,8 +32,7 @@ class AuditorRemoteDatasource {
   // GET /api/auth/auditors
   Future<List<AuditorEntity>> getAuditors() async {
     try {
-      final response = await apiService.client.get('/api/users/auditors');
-      final data = response.data['data'] as List<dynamic>;
+      final data = await apiService.getAllPages('/api/users/auditors');
       return data.map((json) {
         final map = json as Map<String, dynamic>;
         return AuditorEntity(

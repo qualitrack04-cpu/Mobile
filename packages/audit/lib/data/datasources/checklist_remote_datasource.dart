@@ -4,6 +4,7 @@ import 'package:audit/domain/entities/checklist_entity.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:core_services/services/checklist_template.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class ChecklistRemoteDatasource {
   final ApiService apiService;
@@ -40,17 +41,10 @@ class ChecklistRemoteDatasource {
       );
       if (checklistId == null) return [];
 
-      final itemsResponse = await apiService.client.get(
+      // getChecklistFor: ganti blok itemsResponse/itemsBody/items
+      final items = await apiService.getAllPages(
         '/api/checklists/$checklistId/items',
       );
-
-      final itemsBody = itemsResponse.data;
-      final items =
-          itemsBody is List
-              ? itemsBody
-              : (itemsBody is Map
-                  ? ((itemsBody['items'] ?? itemsBody['data']) as List? ?? [])
-                  : <dynamic>[]);
 
       return items.map((item) {
         final json = item as Map<String, dynamic>;
@@ -101,15 +95,13 @@ class ChecklistRemoteDatasource {
     }
   }
 
-  // GET /api/audit-responses/by-session/{sessionId}
   Future<List<Map<String, dynamic>>> getChecklistResponses(
     String sessionId,
   ) async {
     try {
-      final response = await apiService.client.get(
+      final dataList = await apiService.getAllPages(
         '/api/audit-responses/by-session/$sessionId',
       );
-      final dataList = response.data['data'] as List<dynamic>;
       return dataList.cast<Map<String, dynamic>>();
     } catch (e) {
       throw Exception(
@@ -121,13 +113,11 @@ class ChecklistRemoteDatasource {
     }
   }
 
-  // GET /api/uploads/audit-response/{responseId}
   Future<List<String>> getEvidencesForResponse(String responseId) async {
     try {
-      final response = await apiService.client.get(
+      final dataList = await apiService.getAllPages(
         '/api/uploads/audit-response/$responseId',
       );
-      final dataList = response.data as List<dynamic>;
       return dataList.map((e) => e['url'] as String).toList();
     } catch (e) {
       return [];
@@ -136,25 +126,22 @@ class ChecklistRemoteDatasource {
 
   Future<List<String>> getEvidencesForFinding(String findingId) async {
     try {
-      final response = await apiService.client.get(
+      final data = await apiService.getAllPages(
         '/api/uploads/finding/$findingId',
       );
-      final data = response.data as List<dynamic>;
       return data.map((e) => e['url'] as String).toList();
     } catch (e) {
       return [];
     }
   }
 
-  // GET /api/findings/by-session/{sessionId}
   Future<List<Map<String, dynamic>>> getFindingsBySession(
     String sessionId,
   ) async {
     try {
-      final response = await apiService.client.get(
+      final dataList = await apiService.getAllPages(
         '/api/findings/by-session/$sessionId',
       );
-      final dataList = response.data['data'] as List<dynamic>;
       return dataList.cast<Map<String, dynamic>>();
     } catch (e) {
       return [];
@@ -273,10 +260,9 @@ class ChecklistRemoteDatasource {
     String sessionId,
   ) async {
     try {
-      final response = await apiService.client.get(
+      final data = await apiService.getAllPages(
         '/api/audit-responses/by-session/$sessionId',
       );
-      final data = response.data['data'] as List<dynamic>;
 
       // Kembalikan Map<checklistItemId, isPassed>
       return {
@@ -297,10 +283,9 @@ class ChecklistRemoteDatasource {
     String sessionId,
   ) async {
     try {
-      final response = await apiService.client.get(
+      final data = await apiService.getAllPages(
         '/api/findings/by-session/$sessionId',
       );
-      final data = response.data['data'] as List<dynamic>;
 
       // Kembalikan Map<checklistItemId, findingJson>
       final result = <String, Map<String, dynamic>>{};
@@ -367,10 +352,9 @@ class ChecklistRemoteDatasource {
 
   Future<String?> getAuditEvidence(String responseId) async {
     try {
-      final response = await apiService.client.get(
+      final data = await apiService.getAllPages(
         '/api/uploads/audit-response/$responseId',
       );
-      final data = response.data as List<dynamic>;
       if (data.isNotEmpty) {
         return data.first['url'] as String?; // Ambil URL gambar pertama
       }
@@ -382,11 +366,9 @@ class ChecklistRemoteDatasource {
 
   Future<void> deleteAuditEvidence(String responseId) async {
     try {
-      // 1. Ambil daftar semua evidence yang tersangkut di responseId ini
-      final response = await apiService.client.get(
+      final data = await apiService.getAllPages(
         '/api/uploads/audit-response/$responseId',
       );
-      final data = response.data as List<dynamic>;
 
       // 2. Hapus semuanya satu per satu dari database backend
       for (var item in data) {

@@ -90,7 +90,7 @@ class SpcRemoteDatasource {
       throw Exception(_parseError(e, 'Failed to load SPC analysis history.'));
     }
   }
-  
+
   Future<SpcResultModel> analyze({
     required String filePath,
     required String fileName,
@@ -130,16 +130,11 @@ class SpcRemoteDatasource {
   ///
   /// Mengembalikan nama unit saja. Daftar kosong berarti gagal atau belum ada
   /// data, dan pemanggil memakai daftar bawaan.
-    /// GET /api/admin/spc-units
+  /// GET /api/admin/spc-units
   ///
-  /// Hanya unit aktif. Daftar kosong berarti gagal atau belum ada data.
   Future<List<String>> getUnits() async {
     try {
-      final response = await apiService.client.get('/api/admin/spc-units');
-      final body = response.data;
-      final list = body is List ? body : (body is Map ? body['data'] : null);
-      if (list is! List) return [];
-
+      final list = await apiService.getAllPages('/api/admin/spc-units');
       final names = <String>[];
       for (final e in list) {
         if (e is Map && e['isActive'] == false) continue;
@@ -154,7 +149,7 @@ class SpcRemoteDatasource {
       return [];
     }
   }
-  
+
   /// GET /api/Spc/{id}
   Future<SpcResultModel> getById(String id) async {
     try {

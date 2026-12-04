@@ -1,4 +1,5 @@
 import 'api_service.dart';
+import 'paged_result.dart';
 
 /// Satu template checklist dari GET /api/checklists.
 /// Dipakai untuk tahu pasangan ISO + department mana yang punya checklist.
@@ -89,12 +90,7 @@ class ChecklistTemplateInfo {
 
   /// Template yang ISO atau department-nya kosong dilewati.
   static Future<List<ChecklistTemplateInfo>> fetchAll(ApiService api) async {
-    final res = await api.client.get('/api/checklists');
-    final body = res.data;
-    final raw =
-        body is List
-            ? body
-            : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
+    final raw = await api.getAllPages('/api/checklists');
 
     return raw
         .whereType<Map>()

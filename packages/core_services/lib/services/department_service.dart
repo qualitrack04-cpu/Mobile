@@ -1,6 +1,7 @@
 import 'package:core_services/services/api_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:core_services/services/checklist_template.dart';
+import 'package:core_services/services/paged_result.dart';
 
 /// Daftar department dan standard (ISO) dari backend.
 /// Department: GET /api/departments (hanya yang isActive).
@@ -21,11 +22,6 @@ class DepartmentService {
 
   List<DepartmentInfo>? _infoCache;
   List<String>? _standardCache;
-
-  List<dynamic> _asList(dynamic body) =>
-      body is List
-          ? body
-          : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
 
   List<String> _names(List<dynamic> list, [String key = 'name']) {
     final result = <String>[];
@@ -53,18 +49,15 @@ class DepartmentService {
     }
   }
 
-  Future<List<dynamic>> _fetchChecklists() async {
-    final res = await apiService.client.get('/api/checklists');
-    return _asList(res.data);
-  }
+  Future<List<dynamic>> _fetchChecklists() =>
+      apiService.getAllPages('/api/checklists');
 
   /// Department aktif dari admin saja, untuk dropdown form.
   /// Tanpa cache, tanpa cadangan checklist, tanpa hardcode.
   Future<List<String>> getActiveDepartments() async {
     try {
-      final res = await apiService.client.get('/api/departments');
       final names = <String>[];
-      for (final e in _asList(res.data)) {
+      for (final e in await apiService.getAllPages('/api/departments')) {
         if (e is Map) {
           final flag = e['isActive'] ?? e['active'] ?? e['isEnabled'];
           if (flag == false || flag == 0 || flag?.toString() == 'false')
@@ -87,9 +80,8 @@ class DepartmentService {
 
     // 1. Endpoint department (ada name, color, isActive)
     try {
-      final res = await apiService.client.get('/api/departments');
       final infos = <DepartmentInfo>[];
-      for (final e in _asList(res.data)) {
+      for (final e in await apiService.getAllPages('/api/departments')) {
         if (e is Map && e['isActive'] == false) continue;
         final name = (e is Map ? e['name'] : e)?.toString().trim() ?? '';
         if (name.isEmpty || infos.any((i) => i.name == name)) continue;
@@ -152,17 +144,14 @@ class DepartmentService {
     if (!forceRefresh && _standardCache != null) return _standardCache!;
 
     try {
-      final res = await apiService.client.get('/api/admin/iso-standards');
-      if (kDebugMode) {
-        debugPrint('iso-standards ${res.statusCode}: ${res.data}');
-      }
+      // getStandards()
+      final all = await apiService.getAllPages('/api/admin/iso-standards');
       final active =
-          _asList(res.data).where((e) {
+          all.where((e) {
             if (e is! Map) return true;
             final flag = e['isActive'] ?? e['active'] ?? e['isEnabled'];
             return flag != false && flag != 0 && flag?.toString() != 'false';
           }).toList();
-      // Hasil kosong yang valid (semua dihapus) tetap disimpan.
       return _standardCache = _isoNames(active);
     } catch (e) {
       if (kDebugMode) debugPrint('Error getStandards: $e');

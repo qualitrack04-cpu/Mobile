@@ -1,6 +1,7 @@
 import 'package:core_services/core_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 
 class AuditSummary {
   final int activeAudit;
@@ -369,23 +370,12 @@ class DashboardService {
     bool throwOnError = false,
   }) async {
     try {
-      final res = await apiService.client.get('/api/audit-reports');
+      final list = await apiService.getAllPages('/api/audit-reports');
 
-      final body = res.data;
-      final list =
-          body is List
-              ? body
-              : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
-
-      final reports =
-          list
-              .map(
-                (e) => CompletedAuditReport.fromJson(e as Map<String, dynamic>),
-              )
-              .where(
-                (r) => r.sessionId.isNotEmpty,
-              ) // tanpa sessionId tidak bisa dibuka PDF-nya
-              .toList();
+      final reports = list
+          .map((e) => CompletedAuditReport.fromJson(e as Map<String, dynamic>))
+          .where((r) => r.sessionId.isNotEmpty)
+          .toList();
 
       // Terbaru di atas, supaya "Latest Report" benar-benar yang terbaru.
       reports.sort((a, b) {
@@ -440,18 +430,18 @@ class DashboardService {
     required int year,
   }) async {
     try {
-      final responses = await Future.wait([
+      final responses = await Future.wait<dynamic>([
         apiService.client.get(
           '/api/dashboard/audit-schedule',
           queryParameters: {'month': month, 'year': year},
         ),
-        apiService.client.get('/api/audit-plans'),
+        apiService.getAllPages('/api/audit-plans'),
       ]);
 
       final scheduleResponse = AuditScheduleResponse.fromJson(
-        responses[0].data as Map<String, dynamic>,
+        (responses[0] as Response).data as Map<String, dynamic>,
       );
-      final auditPlans = responses[1].data['data'] as List? ?? [];
+      final auditPlans = responses[1] as List<dynamic>;
       final existingScheduleIds = <String>{};
       final completedScheduleIds = <String>{};
       final auditorNamesByScheduleId = <String, String>{};
@@ -534,16 +524,17 @@ class DashboardService {
   }
 
   Future<DashboardSummary> getSummary() async {
-    // Panggil 3 endpoint sekaligus (paralel, lebih cepat)
     final results = await Future.wait([
-      apiService.client.get('/api/audit-plans'),
-      apiService.client.get('/api/findings'),
-      apiService.client.get('/api/capas'),
+      apiService.getAllPages('/api/audit-plans'),
+      apiService.getAllPages('/api/findings'),
+      apiService.getAllPages('/api/capas'),
     ]);
 
-    // Total audit — response: { total: int, data: [...] }
-    final auditPlansList = results[0].data['data'] as List? ?? [];
+    final auditPlansList = results[0];
     final now = DateTime.now();
+
+    final findingList = results[1];
+    final capaList = results[2];
 
     final activeAuditsCount =
         auditPlansList.where((planJson) {
@@ -562,10 +553,6 @@ class DashboardService {
         }).length;
 
     final totalAudit = activeAuditsCount;
-
-    // Total finding — response: array langsung
-    final findingList = results[1].data as List;
-    final capaList = results[2].data as List;
 
     int activeFindingsCount = 0;
     try {

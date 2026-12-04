@@ -2,6 +2,7 @@ import 'package:core_services/services/api_service.dart';
 import 'package:audit/data/models/audit_model.dart';
 import 'package:audit/domain/entities/audit_entity.dart';
 import 'package:dio/dio.dart';
+import 'package:core_services/services/paged_result.dart';
 
 /// Ekstrak pesan error yang user-friendly dari DioException atau exception apapun.
 String _parseError(Object e, String fallback) {
@@ -33,8 +34,7 @@ class AuditRemoteDatasource {
   // GET /api/audit-plans
   Future<List<AuditEntity>> getAudits() async {
     try {
-      final response = await apiService.client.get('/api/audit-plans');
-      final data = response.data['data'] as List<dynamic>;
+      final data = await apiService.getAllPages('/api/audit-plans');
       return data
           .map((json) => AuditModel.fromJson(json as Map<String, dynamic>))
           .toList();
