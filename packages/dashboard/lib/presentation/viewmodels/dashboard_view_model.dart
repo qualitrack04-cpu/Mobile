@@ -36,6 +36,8 @@ class DashboardViewModel extends ChangeNotifier {
     overallScore: 0,
     data: [],
   );
+  DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  AuditScheduleResponse? _calendarSchedule;
   AuditScheduleResponse _schedule = AuditScheduleResponse(
     month: DateTime.now().month,
     year: DateTime.now().year,
@@ -60,7 +62,8 @@ class DashboardViewModel extends ChangeNotifier {
   /// True hanya pada pemuatan pertama, dipakai untuk efek skeleton.
   /// Saat refresh, data lama tetap tampil.
   bool get isLoading => _isFirstLoad;
-
+  DateTime get calendarMonth => _calendarMonth;
+  AuditScheduleResponse? get calendarSchedule => _calendarSchedule;
   AuditSummary get summary => _summary;
   ComplianceScoreResponse get score => _score;
   AuditScheduleResponse get schedule => _schedule;
@@ -131,6 +134,8 @@ class DashboardViewModel extends ChangeNotifier {
       _summary = results.$1;
       _score = results.$2;
       _schedule = results.$3;
+      _calendarMonth = DateTime(now.year, now.month);
+      _calendarSchedule = results.$3;
       _reports = results.$4;
       _trend = results.$5;
     } finally {
@@ -185,6 +190,23 @@ class DashboardViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Mengganti bulan pada kalender, lalu memuat jadwal bulan itu saja.
+  Future<void> changeCalendarMonth(DateTime month) async {
+    final target = DateTime(month.year, month.month);
+    _calendarMonth = target;
+    _calendarSchedule = null;
+    notifyListeners();
+
+    final result = await _service.getAuditSchedule(
+      month: target.month,
+      year: target.year,
+    );
+    // Abaikan hasil lama kalau bulan sudah diganti lagi saat menunggu.
+    if (_calendarMonth != target) return;
+    _calendarSchedule = result;
+    notifyListeners();
+  }
+  
   @override
   void notifyListeners() {
     // Hindari error jika pemuatan selesai setelah halaman ditutup.

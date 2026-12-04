@@ -21,6 +21,7 @@ import '../widgets/dashboard_header.dart';
 import '../widgets/quality_trend_card.dart';
 import '../widgets/upcoming_audits_card.dart';
 import 'audit_report_page.dart';
+import '../widgets/audit_calendar_card.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({
@@ -50,6 +51,7 @@ class _DashboardPageState extends State<DashboardPage>
 
   bool _isShowingAuditAccessNotice = false;
   bool _isOpeningAuditChecklist = false;
+  bool _showCalendar = false;
 
   @override
   void initState() {
@@ -132,12 +134,24 @@ class _DashboardPageState extends State<DashboardPage>
             onPeriodChanged: _viewModel.changeTrendPeriod,
           ),
           const SizedBox(height: 24),
-          _buildSectionTitle('AUDIT SCHEDULE'),
+          _buildScheduleHeader(),
           const SizedBox(height: 14),
-          UpcomingAuditsCard(
-            audits: UpcomingAuditItem.fromSchedule(_viewModel.schedule),
-            onAuditTap: _openAuditChecklist,
-            onViewAll: widget.onOpenAuditPlan,
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: _showCalendar
+                ? AuditCalendarCard(
+                    key: const ValueKey('calendar'),
+                    month: _viewModel.calendarMonth,
+                    schedule: _viewModel.calendarSchedule,
+                    onMonthChanged: _viewModel.changeCalendarMonth,
+                    onAuditTap: _openAuditChecklist,
+                  )
+                : UpcomingAuditsCard(
+                    key: const ValueKey('list'),
+                    audits: UpcomingAuditItem.fromSchedule(_viewModel.schedule),
+                    onAuditTap: _openAuditChecklist,
+                    onViewAll: widget.onOpenAuditPlan,
+                  ),
           ),
           const SizedBox(height: 24),
           _buildSectionTitle('COMPLIANCE SCORE'),
@@ -186,7 +200,66 @@ class _DashboardPageState extends State<DashboardPage>
     );
   }
 
-  // ---------------------------------------------------------------- audit
+  /// Judul "AUDIT SCHEDULE" + tombol switch List / Calendar.
+  Widget _buildScheduleHeader() {
+    return Row(
+      children: [
+        Expanded(child: _buildSectionTitle('AUDIT SCHEDULE')),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: AppColors.filterBackground,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _viewToggle(
+                icon: Icons.view_list_rounded,
+                tooltip: 'Audit list',
+                selected: !_showCalendar,
+                onTap: () => setState(() => _showCalendar = false),
+              ),
+              _viewToggle(
+                icon: Icons.calendar_month_rounded,
+                tooltip: 'Calendar',
+                selected: _showCalendar,
+                onTap: () => setState(() => _showCalendar = true),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _viewToggle({
+    required IconData icon,
+    required String tooltip,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 34,
+          height: 28,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: 17,
+            color: selected ? Colors.white : AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _openAuditChecklist(UpcomingAuditItem item) async {
     if (_isOpeningAuditChecklist) return;
