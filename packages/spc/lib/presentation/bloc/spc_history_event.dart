@@ -8,9 +8,19 @@ abstract class SpcHistoryEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// Muat daftar dengan filter saat ini. Filter yang tidak disebut tetap dipakai.
+/// Muat ulang dari halaman 1 dengan filter saat ini.
 class LoadAnalysesHistory extends SpcHistoryEvent {
   const LoadAnalysesHistory();
+}
+
+/// Muat halaman berikutnya. [retry] true hanya dari tombol "Try again".
+class LoadMoreAnalysesHistory extends SpcHistoryEvent {
+  final bool retry;
+
+  const LoadMoreAnalysesHistory({this.retry = false});
+
+  @override
+  List<Object?> get props => [retry];
 }
 
 /// Ganti filter status. Null berarti semua status.

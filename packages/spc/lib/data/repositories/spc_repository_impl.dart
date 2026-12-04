@@ -1,6 +1,7 @@
 import 'package:spc/data/datasources/spc_remote_datasource.dart';
 import 'package:spc/domain/entities/spc_analysis.dart';
 import 'package:spc/domain/repositories/spc_repository.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class SpcRepositoryImpl implements SpcRepository {
   final SpcRemoteDatasource datasource;
@@ -17,6 +18,23 @@ class SpcRepositoryImpl implements SpcRepository {
       period: period,
       status: status,
       productName: productName,
+    );
+  }
+
+  @override
+  Future<PagedResult<SpcAnalysisSummary>> getHistoryPage({
+    required SpcPeriod period,
+    SpcStatus? status,
+    String? productName,
+    int page = 1,
+    int size = 20,
+  }) {
+    return datasource.getHistoryPage(
+      period: period,
+      status: status,
+      productName: productName,
+      page: page,
+      size: size,
     );
   }
 

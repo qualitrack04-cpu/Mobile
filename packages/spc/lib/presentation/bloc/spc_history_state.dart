@@ -2,10 +2,6 @@ import 'package:equatable/equatable.dart';
 import 'package:spc/domain/entities/spc_analysis.dart';
 import 'package:spc/presentation/bloc/spc_state.dart';
 
-/// State halaman Analyses History.
-///
-/// Filter ikut disimpan di sini supaya dropdown dan data yang tampil tidak
-/// mungkin menggambarkan filter yang berbeda.
 class SpcHistoryState extends Equatable {
   final SectionStatus status;
   final List<SpcAnalysisSummary> analyses;
@@ -14,12 +10,24 @@ class SpcHistoryState extends Equatable {
   final SpcPeriod period;
   final SpcStatus? statusFilter;
 
+  /// Halaman terakhir yang sudah dimuat (0 = belum ada).
+  final int page;
+  final int totalCount;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final String? loadMoreError;
+
   const SpcHistoryState({
     this.status = SectionStatus.initial,
     this.analyses = const [],
     this.errorMessage,
     this.period = SpcPeriod.allTime,
     this.statusFilter,
+    this.page = 0,
+    this.totalCount = 0,
+    this.hasMore = false,
+    this.isLoadingMore = false,
+    this.loadMoreError,
   });
 
   bool get isLoading =>
@@ -33,6 +41,12 @@ class SpcHistoryState extends Equatable {
     SpcPeriod? period,
     SpcStatus? statusFilter,
     bool clearStatusFilter = false,
+    int? page,
+    int? totalCount,
+    bool? hasMore,
+    bool? isLoadingMore,
+    String? loadMoreError,
+    bool clearLoadMoreError = false,
   }) {
     return SpcHistoryState(
       status: status ?? this.status,
@@ -41,6 +55,12 @@ class SpcHistoryState extends Equatable {
       period: period ?? this.period,
       statusFilter:
           clearStatusFilter ? null : (statusFilter ?? this.statusFilter),
+      page: page ?? this.page,
+      totalCount: totalCount ?? this.totalCount,
+      hasMore: hasMore ?? this.hasMore,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      loadMoreError:
+          clearLoadMoreError ? null : (loadMoreError ?? this.loadMoreError),
     );
   }
 
@@ -51,5 +71,10 @@ class SpcHistoryState extends Equatable {
         errorMessage,
         period,
         statusFilter,
+        page,
+        totalCount,
+        hasMore,
+        isLoadingMore,
+        loadMoreError,
       ];
 }

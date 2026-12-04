@@ -15,8 +15,14 @@ class GetRecentAnalyses {
   static const SpcPeriod _lookback = SpcPeriod.oneYear;
 
   Future<List<SpcAnalysisSummary>> call({int limit = 3}) async {
-    final analyses = await repository.getHistory(period: _lookback);
-    if (analyses.length <= limit) return analyses;
-    return analyses.sublist(0, limit);
+    final page = await repository.getHistoryPage(
+      period: _lookback,
+      page: 1,
+      size: limit,
+    );
+    // Jaga urutan terbaru dulu tanpa bergantung penuh pada backend.
+    final sorted = [...page.items]
+      ..sort((a, b) => b.analyzedAt.compareTo(a.analyzedAt));
+    return sorted;
   }
 }

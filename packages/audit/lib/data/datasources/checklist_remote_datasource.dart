@@ -26,20 +26,6 @@ class ChecklistRemoteDatasource {
     } catch (e) {
       if (kDebugMode) debugPrint('Error findChecklistId: $e');
     }
-
-    // Cadangan: query lama, kalau list tidak membawa nama ISO/department.
-    try {
-      final res = await apiService.client.get(
-        '/api/checklists',
-        queryParameters: {'standard': isoTemplate, 'department': department},
-      );
-      final body = res.data;
-      final list =
-          body is List
-              ? body
-              : (body is Map ? (body['data'] as List? ?? []) : <dynamic>[]);
-      if (list.isNotEmpty) return list[0]['id']?.toString();
-    } catch (_) {}
     return null;
   }
 
