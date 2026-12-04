@@ -28,7 +28,13 @@ class _AuditFormPageState extends State<AuditFormPage> {
   final _formNotifier = ValueNotifier<int>(0);
   final _titleFocus = FocusNode();
   final _descriptionFocus = FocusNode();
-
+  final _guard = FormGuard();
+  late final GlobalKey _titleKey,
+      _auditorKey,
+      _isoKey,
+      _deptKey,
+      _dateKey,
+      _descKey;
   List<AuditorEntity> _auditors = [];
   bool _isLoadingAuditors = true;
 
@@ -84,6 +90,19 @@ class _AuditFormPageState extends State<AuditFormPage> {
   @override
   void initState() {
     super.initState();
+
+    _titleKey = _guard.register(
+      isValid: () => _titleController.text.trim().length >= 5,
+      focusNode: _titleFocus,
+    );
+    _auditorKey = _guard.register(isValid: () => _selectedAuditorId != null);
+    _isoKey = _guard.register(isValid: () => _selectedIso != null);
+    _deptKey = _guard.register(isValid: () => _selectedDepartment != null);
+    _dateKey = _guard.register(isValid: () => _selectedDate != null);
+    _descKey = _guard.register(
+      isValid: () => _descriptionController.text.trim().length >= 10,
+      focusNode: _descriptionFocus,
+    );
 
     context.read<AuditBloc>().add(const LoadAuditors());
 
@@ -211,6 +230,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
     _formNotifier.dispose();
     _titleFocus.dispose();
     _descriptionFocus.dispose();
+    _guard.dispose();
     super.dispose();
   }
 
@@ -368,39 +388,43 @@ class _AuditFormPageState extends State<AuditFormPage> {
                         ),
                     ],
                   ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: fabHeight,
-                    child: ElevatedButton.icon(
-                      onPressed: canPress ? _onSubmit : null,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        disabledBackgroundColor: AppColors.primaryMuted,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  child: BlockedTapDetector(
+                    blocked: !canPress && !isLoading,
+                    onBlockedTap: _guard.validateAndFocus,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: fabHeight,
+                      child: ElevatedButton.icon(
+                        onPressed: canPress ? _onSubmit : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          disabledBackgroundColor: AppColors.primaryMuted,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
-                      ),
-                      icon:
-                          isLoading
-                              ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
+                        icon:
+                            isLoading
+                                ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                                : const Icon(
+                                  Icons.add_task_rounded,
                                   color: Colors.white,
-                                  strokeWidth: 2,
                                 ),
-                              )
-                              : const Icon(
-                                Icons.add_task_rounded,
-                                color: Colors.white,
-                              ),
-                      label: Text(
-                        _isEdit ? 'Edit Plan' : 'Create Plan',
-                        style: GoogleFonts.inter(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                        label: Text(
+                          _isEdit ? 'Edit Plan' : 'Create Plan',
+                          style: GoogleFonts.inter(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
@@ -448,6 +472,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
 
   Widget _buildAuditorDropdown() {
     return Container(
+      key: _auditorKey,
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -595,6 +620,11 @@ class _AuditFormPageState extends State<AuditFormPage> {
                 },
               ),
             ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedAuditorId == null,
+            message: 'Please choose an auditor.',
+          ),
         ],
       ),
     );
@@ -610,6 +640,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
     const int maxLength = 200;
 
     return Container(
+      key: _titleKey,
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -644,35 +675,12 @@ class _AuditFormPageState extends State<AuditFormPage> {
               isDense: true,
             ),
           ),
-          AnimatedBuilder(
-            animation: Listenable.merge([controller, focusNode]),
-            builder: (context, _) {
-              final int len = controller.text.length;
-              final bool belowMin = len < minLength;
-
-              String charHint = '';
-              Color hintColor = Colors.transparent;
-
-              if (belowMin) {
-                charHint =
-                    len == 0
-                        ? 'Required (Min. $minLength characters)'
-                        : 'Min. $minLength characters ($len/$minLength)';
-                hintColor = Colors.red;
-              } else {
-                if (!focusNode.hasFocus) return const SizedBox.shrink();
-                charHint = '$len/$maxLength characters';
-                hintColor = AppColors.textDisabled;
-              }
-
-              return Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  charHint,
-                  style: GoogleFonts.inter(fontSize: 11, color: hintColor),
-                ),
-              );
-            },
+          CharLimitHint(
+            controller: controller,
+            focusNode: focusNode,
+            guard: _guard,
+            minLength: minLength,
+            maxLength: maxLength,
           ),
         ],
       ),
@@ -681,6 +689,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
 
   Widget _buildIsoSection() {
     return Container(
+      key: _isoKey,
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -830,6 +839,11 @@ class _AuditFormPageState extends State<AuditFormPage> {
                 ],
               ),
             ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedIso == null,
+            message: 'Please select an ISO template.',
+          ),
         ],
       ),
     );
@@ -837,6 +851,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
 
   Widget _buildDepartmentDropdown() {
     return Container(
+      key: _deptKey,
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -894,6 +909,11 @@ class _AuditFormPageState extends State<AuditFormPage> {
                   }),
             ),
           ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedDepartment == null,
+            message: 'Please select a department.',
+          ),
         ],
       ),
     );
@@ -907,6 +927,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
             ? _selectedDate!
             : today;
     return InkWell(
+      key: _dateKey,
       onTap: () async {
         final picked = await showDatePicker(
           context: context,
@@ -931,44 +952,51 @@ class _AuditFormPageState extends State<AuditFormPage> {
           });
         }
       },
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.border)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DATE',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
-                    color: AppColors.textSecondary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'DATE',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _selectedDate == null
-                      ? 'Select date'
-                      : AppClock.formatDate(_selectedDate!, convert: false),
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color:
-                        _selectedDate == null
-                            ? AppColors.textDisabled
-                            : AppColors.textSecondary,
+                  const SizedBox(height: 10),
+                  Text(
+                    _selectedDate == null
+                        ? 'Select date'
+                        : AppClock.formatDate(_selectedDate!, convert: false),
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color:
+                          _selectedDate == null
+                              ? AppColors.textDisabled
+                              : AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const Icon(Icons.calendar_today_outlined, color: AppColors.primary),
-          ],
-        ),
+                ],
+              ),
+              const Icon(
+                Icons.calendar_today_outlined,
+                color: AppColors.primary,
+              ),
+            ],
+          ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedDate == null,
+            message: 'Please select a date.',
+          ),
+        ],
       ),
     );
   }
@@ -978,6 +1006,7 @@ class _AuditFormPageState extends State<AuditFormPage> {
     const int maxLength = 500;
 
     return Container(
+      key: _descKey,
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -1016,32 +1045,12 @@ class _AuditFormPageState extends State<AuditFormPage> {
               border: InputBorder.none,
             ),
           ),
-          AnimatedBuilder(
-            animation: Listenable.merge([
-              _descriptionController,
-              _descriptionFocus,
-            ]),
-            builder: (context, _) {
-              if (!_descriptionFocus.hasFocus) return const SizedBox.shrink();
-              final int len = _descriptionController.text.length;
-              final bool belowMin = len < minLength;
-              final String charHint;
-              final Color hintColor;
-              if (belowMin) {
-                charHint = '$len/$minLength characters';
-                hintColor = Colors.orange;
-              } else {
-                charHint = '$len/$maxLength characters';
-                hintColor = AppColors.textDisabled;
-              }
-              return Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  charHint,
-                  style: GoogleFonts.inter(fontSize: 11, color: hintColor),
-                ),
-              );
-            },
+          CharLimitHint(
+            controller: _descriptionController,
+            focusNode: _descriptionFocus,
+            guard: _guard,
+            minLength: minLength,
+            maxLength: maxLength,
           ),
         ],
       ),

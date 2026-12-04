@@ -30,6 +30,9 @@ class FindingEditPage extends StatefulWidget {
 }
 
 class _FindingEditPageState extends State<FindingEditPage> {
+  final _guard = FormGuard();
+  late final GlobalKey _titleKey, _deptKey, _descKey;
+
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _reporterController;
@@ -61,6 +64,18 @@ class _FindingEditPageState extends State<FindingEditPage> {
     _titleFocus = FocusNode();
     _descriptionFocus = FocusNode();
     _reporterFocus = FocusNode();
+
+    // Urutan register harus sama dengan urutan tampil di layar.
+    // Category tidak didaftarkan karena selalu terisi.
+    _titleKey = _guard.register(
+      isValid: () => _titleController.text.trim().length >= 5,
+      focusNode: _titleFocus,
+    );
+    _deptKey = _guard.register(isValid: () => _selectedDepartment != null);
+    _descKey = _guard.register(
+      isValid: () => _descriptionController.text.trim().length >= 10,
+      focusNode: _descriptionFocus,
+    );
 
     // BARU: title dari finding.title (sebelumnya clauseRef)
     _titleController = TextEditingController(text: widget.finding.title)
@@ -156,6 +171,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
     _titleFocus.dispose();
     _descriptionFocus.dispose();
     _reporterFocus.dispose();
+    _guard.dispose();
     super.dispose();
   }
 
@@ -328,6 +344,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildTextField(
+                        fieldKey: _titleKey,
                         label: 'TITLE',
                         controller: _titleController,
                         focusNode: _titleFocus,
@@ -343,6 +360,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
                       _buildDepartmentField(),
                       _buildDivider(),
                       _buildTextField(
+                        fieldKey: _descKey,
                         label: 'DESCRIPTION',
                         controller: _descriptionController,
                         focusNode: _descriptionFocus,
@@ -407,6 +425,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
   Widget _buildDepartmentField() {
     if (widget.lockFields) {
       return Padding(
+        key: _deptKey,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,6 +459,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
   }
 
   Widget _buildTextField({
+    required GlobalKey fieldKey,
     required String label,
     required TextEditingController controller,
     required FocusNode focusNode,
@@ -449,6 +469,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
     int? maxLength,
   }) {
     return Padding(
+      key: fieldKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,37 +500,12 @@ class _FindingEditPageState extends State<FindingEditPage> {
               contentPadding: EdgeInsets.zero,
             ),
           ),
-          AnimatedBuilder(
-            animation: Listenable.merge([controller, focusNode]),
-            builder: (context, _) {
-              final int len = controller.text.length;
-              final bool belowMin = minLength != null && len < minLength;
-
-              String charHint = '';
-              Color hintColor = Colors.transparent;
-
-              if (belowMin) {
-                charHint =
-                    len == 0
-                        ? 'Required (Min. $minLength characters)'
-                        : 'Min. $minLength characters ($len/$minLength)';
-                hintColor = Colors.red;
-              } else if (maxLength != null) {
-                if (!focusNode.hasFocus) return const SizedBox.shrink();
-                charHint = '$len/$maxLength characters';
-                hintColor = Colors.black38;
-              } else {
-                return const SizedBox.shrink();
-              }
-
-              return Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  charHint,
-                  style: TextStyle(fontSize: 11, color: hintColor),
-                ),
-              );
-            },
+          CharLimitHint(
+            controller: controller,
+            focusNode: focusNode,
+            guard: _guard,
+            minLength: minLength,
+            maxLength: maxLength,
           ),
         ],
       ),
@@ -566,6 +562,7 @@ class _FindingEditPageState extends State<FindingEditPage> {
 
   Widget _buildDepartmentDropdown() {
     return Padding(
+      key: _deptKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,6 +606,11 @@ class _FindingEditPageState extends State<FindingEditPage> {
                   }).toList(),
               onChanged: (value) => setState(() => _selectedDepartment = value),
             ),
+          ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedDepartment == null,
+            message: 'Please select a department.',
           ),
         ],
       ),
@@ -1001,77 +1003,65 @@ class _FindingEditPageState extends State<FindingEditPage> {
       _selectedDepartment != null;
 
   Widget _buildEditButton(BuildContext context, FindingState state) {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: ElevatedButton(
-        onPressed:
-            (state is FindingLoading || !_isDirty || !_isFormValid)
-                ? null
-                : () => _onSubmit(context),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF0D2B55),
-          disabledBackgroundColor: const Color(
-            0xFF0D2B55,
-          ).withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    final isLoading = state is FindingLoading;
+    final canSubmit = _isDirty && _isFormValid;
+
+    return BlockedTapDetector(
+      blocked: !isLoading && !canSubmit,
+      // Kalau form sudah valid tapi belum ada perubahan, tidak ada field
+      // yang salah, jadi tap tidak melakukan apa-apa.
+      onBlockedTap: _guard.validateAndFocus,
+      child: SizedBox(
+        width: double.infinity,
+        height: 56,
+        child: ElevatedButton(
+          onPressed: (isLoading || !canSubmit) ? null : () => _onSubmit(context),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF0D2B55),
+            disabledBackgroundColor: const Color(
+              0xFF0D2B55,
+            ).withValues(alpha: 0.6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
-        ),
-        child:
-            state is FindingLoading
-                ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2,
-                  ),
-                )
-                : const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Edit Findings',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+          child:
+              isLoading
+                  ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
                     ),
-                    SizedBox(width: 8),
-                    Icon(Icons.edit, color: Colors.white, size: 18),
-                  ],
-                ),
+                  )
+                  : const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Edit Findings',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Icon(Icons.edit, color: Colors.white, size: 18),
+                    ],
+                  ),
+        ),
       ),
     );
   }
 
   void _onSubmit(BuildContext context) {
     ScaffoldMessenger.of(context).clearSnackBars();
-    if (_titleController.text.trim().length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Title min 5 characters!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-    if (_descriptionController.text.trim().length < 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Description min 10 characters!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
 
     context.read<FindingBloc>().add(
       UpdateFindingEvent(
         id: widget.finding.id,
-        title: _titleController.text.trim(), // judul -> title
+        title: _titleController.text.trim(),
         categoryId: _selectedCategory.id,
         description: _descriptionController.text.trim(),
         department: _selectedDepartment!,

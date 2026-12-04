@@ -19,6 +19,9 @@ class CapaFormPage extends StatefulWidget {
 }
 
 class _CapaFormPageState extends State<CapaFormPage> {
+  final _guard = FormGuard();
+  late final GlobalKey _titleKey, _findingKey, _descKey, _actionKey, _picKey;
+
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _actionController = TextEditingController();
@@ -46,6 +49,23 @@ class _CapaFormPageState extends State<CapaFormPage> {
   @override
   void initState() {
     super.initState();
+
+    // Urutan register harus sama dengan urutan tampil di layar.
+    _titleKey = _guard.register(
+      isValid: () => _titleController.text.trim().length >= 5,
+      focusNode: _titleFocus,
+    );
+    _findingKey = _guard.register(isValid: () => _selectedFindingId != null);
+    _descKey = _guard.register(
+      isValid: () => _descriptionController.text.trim().length >= 10,
+      focusNode: _descriptionFocus,
+    );
+    _actionKey = _guard.register(
+      isValid: () => _actionController.text.trim().length >= 10,
+      focusNode: _actionFocus,
+    );
+    _picKey = _guard.register(isValid: () => _selectedPicId != null);
+
     if (widget.findingId != null) {
       _selectedFindingId = widget.findingId;
     }
@@ -118,6 +138,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
     _titleFocus.dispose();
     _descriptionFocus.dispose();
     _actionFocus.dispose();
+    _guard.dispose();
     super.dispose();
   }
 
@@ -217,6 +238,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
                         child: Column(
                           children: [
                             _buildTextField(
+                              fieldKey: _titleKey,
                               label: 'TITLE',
                               controller: _titleController,
                               focusNode: _titleFocus,
@@ -228,6 +250,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
                             _buildFindingDropdown(),
                             _buildDivider(),
                             _buildTextField(
+                              fieldKey: _descKey,
                               label: 'DESCRIPTION',
                               controller: _descriptionController,
                               focusNode: _descriptionFocus,
@@ -239,6 +262,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
                             ),
                             _buildDivider(),
                             _buildTextField(
+                              fieldKey: _actionKey,
                               label: 'ACTION',
                               controller: _actionController,
                               focusNode: _actionFocus,
@@ -274,6 +298,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
   }
 
   Widget _buildTextField({
+    required GlobalKey fieldKey,
     required String label,
     required TextEditingController controller,
     required FocusNode focusNode,
@@ -283,6 +308,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
     int? maxLength,
   }) {
     return Padding(
+      key: fieldKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,38 +339,12 @@ class _CapaFormPageState extends State<CapaFormPage> {
               contentPadding: EdgeInsets.zero,
             ),
           ),
-          // AnimatedBuilder memiliki listener sendiri → update real-time tanpa bergantung setState parent
-          AnimatedBuilder(
-            animation: Listenable.merge([controller, focusNode]),
-            builder: (context, _) {
-              final int len = controller.text.length;
-              final bool belowMin = minLength != null && len < minLength;
-
-              String charHint = '';
-              Color hintColor = Colors.transparent;
-
-              if (belowMin) {
-                charHint =
-                    len == 0
-                        ? 'Required (Min. $minLength characters)'
-                        : 'Min. $minLength characters ($len/$minLength)';
-                hintColor = Colors.red;
-              } else if (maxLength != null) {
-                if (!focusNode.hasFocus) return const SizedBox.shrink();
-                charHint = '$len/$maxLength characters';
-                hintColor = Colors.black38;
-              } else {
-                return const SizedBox.shrink();
-              }
-
-              return Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  charHint,
-                  style: TextStyle(fontSize: 11, color: hintColor),
-                ),
-              );
-            },
+          CharLimitHint(
+            controller: controller,
+            focusNode: focusNode,
+            guard: _guard,
+            minLength: minLength,
+            maxLength: maxLength,
           ),
         ],
       ),
@@ -353,6 +353,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
 
   Widget _buildFindingDropdown() {
     return Padding(
+      key: _findingKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -444,6 +445,11 @@ class _CapaFormPageState extends State<CapaFormPage> {
                   },
                 ),
               ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedFindingId == null,
+            message: 'Please select a finding.',
+          ),
         ],
       ),
     );
@@ -451,6 +457,7 @@ class _CapaFormPageState extends State<CapaFormPage> {
 
   Widget _buildPicDropdown() {
     return Padding(
+      key: _picKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,6 +549,11 @@ class _CapaFormPageState extends State<CapaFormPage> {
                   },
                 ),
               ),
+          GuardedErrorText(
+            guard: _guard,
+            invalid: () => _selectedPicId == null,
+            message: 'Please select a person in charge.',
+          ),
         ],
       ),
     );
@@ -606,99 +618,58 @@ class _CapaFormPageState extends State<CapaFormPage> {
   }
 
   Widget _buildSubmitButton(BuildContext context, CapaState state) {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: ElevatedButton(
-        onPressed:
-            (state is CapaLoading || !_isFormValid)
-                ? null
-                : () => _onSubmit(context),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF0D2B55),
-          disabledBackgroundColor: const Color(
-            0xFF0D2B55,
-          ).withValues(alpha: 0.4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    return BlockedTapDetector(
+      blocked: state is! CapaLoading && !_isFormValid,
+      onBlockedTap: _guard.validateAndFocus,
+      child: SizedBox(
+        width: double.infinity,
+        height: 56,
+        child: ElevatedButton(
+          onPressed:
+              (state is CapaLoading || !_isFormValid)
+                  ? null
+                  : () => _onSubmit(context),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF0D2B55),
+            disabledBackgroundColor: const Color(
+              0xFF0D2B55,
+            ).withValues(alpha: 0.4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
-        ),
-        child:
-            state is CapaLoading
-                ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2,
-                  ),
-                )
-                : const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Submit CAPA',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+          child:
+              state is CapaLoading
+                  ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
                     ),
-                    SizedBox(width: 8),
-                    Icon(Icons.send, color: Colors.white),
-                  ],
-                ),
+                  )
+                  : const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Submit CAPA',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Icon(Icons.send, color: Colors.white),
+                    ],
+                  ),
+        ),
       ),
     );
   }
 
   void _onSubmit(BuildContext context) {
     ScaffoldMessenger.of(context).clearSnackBars();
-    if (_titleController.text.trim().length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Title minimum 5 characters!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-    if (_selectedFindingId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Findings must be selected!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-    if (_actionController.text.trim().length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Action minimum 5 characters!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-    if (_selectedPicId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Person In Charge must be selected!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-    if (_selectedDeadline == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Deadline cannot be empty!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
 
     context.read<CapaBloc>().add(
       CreateCapaEvent(
