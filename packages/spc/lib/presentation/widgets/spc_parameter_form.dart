@@ -1,4 +1,4 @@
-import 'package:core/app_colors.dart';
+import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -8,10 +8,16 @@ import 'spc_card.dart';
 class SpcParameterForm extends StatelessWidget {
   const SpcParameterForm({
     super.key,
+    required this.guard,
+    required this.nameKey,
+    required this.targetKey,
+    required this.unitKey,
     required this.parameterNameController,
     required this.targetController,
     required this.lslController,
     required this.uslController,
+    required this.parameterNameFocus,
+    required this.targetFocus,
     required this.selectedUnit,
     required this.onUnitChanged,
     this.units = const [],
@@ -19,10 +25,17 @@ class SpcParameterForm extends StatelessWidget {
     this.enabled = true,
   });
 
+  final FormGuard guard;
+  final GlobalKey nameKey;
+  final GlobalKey targetKey;
+  final GlobalKey unitKey;
+
   final TextEditingController parameterNameController;
   final TextEditingController targetController;
   final TextEditingController lslController;
   final TextEditingController uslController;
+  final FocusNode parameterNameFocus;
+  final FocusNode targetFocus;
   final String? selectedUnit;
   final ValueChanged<String?> onUnitChanged;
 
@@ -38,27 +51,40 @@ class SpcParameterForm extends StatelessWidget {
       child: Column(
         children: [
           _Section(
+            sectionKey: nameKey,
             label: 'PARAMETER NAME',
+            error: GuardedErrorText(
+              guard: guard,
+              invalid: () => parameterNameController.text.trim().isEmpty,
+              message: 'Please enter a parameter name.',
+            ),
             child: TextFormField(
               controller: parameterNameController,
+              focusNode: parameterNameFocus,
               enabled: enabled,
               textCapitalization: TextCapitalization.words,
               decoration: _inputDecoration('e.g. Outer Diameter'),
               style: _inputStyle,
-              validator: (value) => (value == null || value.trim().isEmpty)
-                  ? 'Parameter name is required.'
-                  : null,
             ),
           ),
           const Divider(height: 1, color: AppColors.borderLight),
           IntrinsicHeight(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
                   child: _Section(
+                    sectionKey: targetKey,
                     label: 'Target Value',
+                    error: GuardedErrorText(
+                      guard: guard,
+                      invalid: () =>
+                          double.tryParse(targetController.text.trim()) == null,
+                      message: 'Please enter a valid target value.',
+                    ),
                     child: TextFormField(
                       controller: targetController,
+                      focusNode: targetFocus,
                       enabled: enabled,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -67,21 +93,19 @@ class SpcParameterForm extends StatelessWidget {
                       inputFormatters: [_numberFormatter],
                       decoration: _inputDecoration('0.00'),
                       style: _inputStyle,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Target is required.';
-                        }
-                        return double.tryParse(value.trim()) == null
-                            ? 'Enter a valid number.'
-                            : null;
-                      },
                     ),
                   ),
                 ),
                 const VerticalDivider(width: 1, color: AppColors.borderLight),
                 Expanded(
                   child: _Section(
+                    sectionKey: unitKey,
                     label: 'Unit',
+                    error: GuardedErrorText(
+                      guard: guard,
+                      invalid: () => selectedUnit == null,
+                      message: 'Please select a unit.',
+                    ),
                     child: Theme(
                       data: Theme.of(context).copyWith(
                         focusColor: AppColors.filterActive.withValues(
@@ -181,27 +205,37 @@ class SpcParameterForm extends StatelessWidget {
       focusedBorder: InputBorder.none,
       disabledBorder: InputBorder.none,
       contentPadding: EdgeInsets.zero,
-      errorStyle: GoogleFonts.inter(fontSize: 10),
     );
   }
-    String get _unitHint => isLoadingUnits
+
+  String get _unitHint => isLoadingUnits
       ? 'Loading units...'
       : units.isEmpty
           ? 'Units unavailable'
           : 'Select Unit';
 }
 
-/// Satu sel isian: label kecil di atas, field di bawahnya.
+/// Satu sel isian: label kecil di atas, field di bawahnya, lalu pesan error.
+/// [sectionKey] dipakai FormGuard untuk scroll ke sel ini.
 class _Section extends StatelessWidget {
-  const _Section({required this.label, required this.child, this.labelSuffix});
+  const _Section({
+    this.sectionKey,
+    required this.label,
+    required this.child,
+    this.labelSuffix,
+    this.error,
+  });
 
+  final Key? sectionKey;
   final String label;
   final String? labelSuffix;
   final Widget child;
+  final Widget? error;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
+      key: sectionKey,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,6 +269,7 @@ class _Section extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           child,
+          if (error != null) error!,
         ],
       ),
     );

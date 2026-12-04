@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:core/app_colors.dart';
+import 'package:core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -42,27 +42,64 @@ class NewSpcAnalysisPage extends StatefulWidget {
 class _NewSpcAnalysisPageState extends State<NewSpcAnalysisPage> {
   late final NewAnalysisBloc _bloc;
 
-  final _formKey = GlobalKey<FormState>();
+  final _guard = FormGuard();
+  late final GlobalKey _fileKey, _nameKey, _targetKey, _unitKey;
+
   final _parameterNameController = TextEditingController();
   final _targetController = TextEditingController();
   final _lslController = TextEditingController();
   final _uslController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _parameterNameFocus = FocusNode();
+  final _targetFocus = FocusNode();
 
   String? _selectedUnit;
   List<String> _units = [];
   bool _isLoadingUnits = true;
 
+  bool get _hasFile => kUseMockAnalysisResult || _bloc.state.hasFile;
+
+  bool get _isFormValid =>
+      _hasFile &&
+      _parameterNameController.text.trim().isNotEmpty &&
+      double.tryParse(_targetController.text.trim()) != null &&
+      _selectedUnit != null;
+
   @override
   void initState() {
     super.initState();
     _bloc = GetIt.I<NewAnalysisBloc>();
-    _targetController.addListener(_syncSpecLimits);
+
+    // Urutan register harus sama dengan urutan tampil di layar.
+    _fileKey = _guard.register(
+      isValid: () => _hasFile,
+      message: 'Please upload an Excel file first.',
+    );
+    _nameKey = _guard.register(
+      isValid: () => _parameterNameController.text.trim().isNotEmpty,
+      focusNode: _parameterNameFocus,
+      message: 'Please enter a parameter name.',
+    );
+    _targetKey = _guard.register(
+      isValid: () => double.tryParse(_targetController.text.trim()) != null,
+      focusNode: _targetFocus,
+      message: 'Please enter a valid target value.',
+    );
+    _unitKey = _guard.register(
+      isValid: () => _selectedUnit != null,
+      message: 'Please select a unit.',
+    );
+
+    _parameterNameController.addListener(() => setState(() {}));
+    _targetController.addListener(() {
+      _syncSpecLimits();
+      setState(() {});
+    });
     _loadUnits();
   }
 
   /// Unit diambil dari backend. Kalau gagal, daftar bawaan tetap dipakai.
-   Future<void> _loadUnits() async {
+  Future<void> _loadUnits() async {
     setState(() => _isLoadingUnits = true);
     final units = await GetIt.I<SpcRemoteDatasource>().getUnits();
     if (!mounted) return;
@@ -79,11 +116,13 @@ class _NewSpcAnalysisPageState extends State<NewSpcAnalysisPage> {
   @override
   void dispose() {
     _parameterNameController.dispose();
-    _targetController.removeListener(_syncSpecLimits);
     _targetController.dispose();
     _lslController.dispose();
     _uslController.dispose();
     _descriptionController.dispose();
+    _parameterNameFocus.dispose();
+    _targetFocus.dispose();
+    _guard.dispose();
     _bloc.close();
     super.dispose();
   }
@@ -120,10 +159,7 @@ class _NewSpcAnalysisPageState extends State<NewSpcAnalysisPage> {
   }
 
   void _submit() {
-    // Validasi form dulu, baru cek file, supaya pesan error di field
-    // tetap muncul meski file belum dipilih.
-    final isFormValid = _formKey.currentState?.validate() ?? false;
-    if (!isFormValid) return;
+    if (!_isFormValid) return;
 
     if (kUseMockAnalysisResult) {
       _showMockResult();
@@ -261,40 +297,51 @@ class _NewSpcAnalysisPageState extends State<NewSpcAnalysisPage> {
                   ),
                 ),
               ),
-              body: Form(
-                key: _formKey,
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 16,
-                  ),
-                  children: [
-                    UploadFileCard(
+              body: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                children: [
+                  KeyedSubtree(
+                    key: _fileKey,
+                    child: UploadFileCard(
                       fileName: state.fileName,
                       fileSize: state.fileSize,
                       enabled: !isSubmitting,
                       onChooseFile: _pickFile,
                       onClearFile: () => _bloc.add(const FileCleared()),
                     ),
-                    const SizedBox(height: 16),
-                    SpcParameterForm(
-                      parameterNameController: _parameterNameController,
-                      targetController: _targetController,
-                      lslController: _lslController,
-                      uslController: _uslController,
-                      selectedUnit: _selectedUnit,
-                      units: _units,
-                      isLoadingUnits: _isLoadingUnits,
-                      enabled: !isSubmitting,
-                      onUnitChanged: (value) {
-                        setState(() => _selectedUnit = value);
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    _buildSubmitButton(isSubmitting),
-                    const SizedBox(height: 16),
-                  ],
-                ),
+                  ),
+                  GuardedErrorText(
+                    guard: _guard,
+                    invalid: () => !_hasFile,
+                    message: 'Please upload an Excel file first.',
+                  ),
+                  const SizedBox(height: 16),
+                  SpcParameterForm(
+                    guard: _guard,
+                    nameKey: _nameKey,
+                    targetKey: _targetKey,
+                    unitKey: _unitKey,
+                    parameterNameController: _parameterNameController,
+                    targetController: _targetController,
+                    lslController: _lslController,
+                    uslController: _uslController,
+                    parameterNameFocus: _parameterNameFocus,
+                    targetFocus: _targetFocus,
+                    selectedUnit: _selectedUnit,
+                    units: _units,
+                    isLoadingUnits: _isLoadingUnits,
+                    enabled: !isSubmitting,
+                    onUnitChanged: (value) {
+                      setState(() => _selectedUnit = value);
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  _buildSubmitButton(isSubmitting),
+                  const SizedBox(height: 16),
+                ],
               ),
             ),
           );
@@ -304,42 +351,47 @@ class _NewSpcAnalysisPageState extends State<NewSpcAnalysisPage> {
   }
 
   Widget _buildSubmitButton(bool isSubmitting) {
-    return SizedBox(
-      height: 50,
-      child: ElevatedButton(
-        onPressed: isSubmitting ? null : _submit,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.primaryMuted,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+    return BlockedTapDetector(
+      blocked: !isSubmitting && !_isFormValid,
+      onBlockedTap: _guard.validateAndFocus,
+      child: SizedBox(
+        height: 50,
+        child: ElevatedButton(
+          onPressed: (isSubmitting || !_isFormValid) ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: AppColors.primaryMuted,
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
-        ),
-        child: isSubmitting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.2,
-                  valueColor: AlwaysStoppedAnimation(Colors.white),
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.insights_outlined, size: 18),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Analyze',
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
+          child: isSubmitting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    valueColor: AlwaysStoppedAnimation(Colors.white),
                   ),
-                ],
-              ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.insights_outlined, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Analyze',
+                      style: GoogleFonts.inter(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
