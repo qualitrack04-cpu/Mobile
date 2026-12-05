@@ -37,25 +37,34 @@ class FindingModel extends Finding {
         capaClosedAt = DateTime.tryParse(capaJson['closedAt'].toString());
       }
     } else {
-      if (json['capaStatus'] != null) {
+      // Backend mengirim isCapaClosed langsung. Status CAPA bisa berupa
+      // nama yang dikonfigurasi admin, jadi tidak dibandingkan ke "Closed"
+      // kalau flag-nya tersedia.
+      final flag = json['isCapaClosed'];
+      if (flag is bool) {
+        isCapaClosed = flag;
+      } else if (json['capaStatus'] != null) {
         final statusRaw = json['capaStatus'];
         isCapaClosed = statusRaw == 3 || statusRaw == 'Closed';
       }
       if (json['capaClosedAt'] != null) {
-        capaClosedAt = DateTime.tryParse(json['capaClosedAt'].toString());
+        try {
+          // Backend mengirim UTC, kadang tanpa "Z".
+          capaClosedAt = AppClock.parseUtc(json['capaClosedAt'].toString());
+        } catch (_) {}
       }
     }
 
     return FindingModel(
       id: json['id'] as String,
       sessionId: json['sessionId'] as String?,
-      title: json['title'] as String? ?? '', // BARU
+      title: json['title'] as String? ?? '',
       category: FindingCategory(
         id: (json['categoryId'] ?? '').toString(),
         name: (json['categoryName'] ?? json['category'] ?? '').toString(),
       ),
       description: json['description'] as String? ?? '',
-      clauseRef: json['clauseRef'] as String? ?? '', // sekarang opsional
+      clauseRef: json['clauseRef'] as String? ?? '',
       foundAt: AppClock.parseUtc(json['foundAt'] as String),
       status: FindingStatus.fromString(json['status'] as String),
       department: json['department'] as String,
@@ -68,10 +77,10 @@ class FindingModel extends Finding {
 
   Map<String, dynamic> toJson() {
     return {
-      'title': title, // BARU
+      'title': title,
       'categoryId': category.id,
       'description': description,
-      if (clauseRef.isNotEmpty) 'clauseRef': clauseRef, // hanya kalau diisi
+      if (clauseRef.isNotEmpty) 'clauseRef': clauseRef,
       'department': department,
       'reporterName': reporter,
       'reporterId': reporterId,

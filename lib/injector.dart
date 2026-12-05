@@ -12,6 +12,7 @@ import 'package:finding/domain/repositories/finding_repository.dart';
 import 'package:finding/domain/usecases/create_finding.dart';
 import 'package:finding/domain/usecases/update_finding.dart';
 import 'package:finding/presentation/bloc/finding_bloc.dart';
+import 'package:finding/domain/usecases/get_findings_page.dart';
 
 // CAPA
 import 'package:capa/data/datasources/capa_remote_datasource.dart';
@@ -73,7 +74,8 @@ Future<void> init() async {
 
   sl.registerLazySingleton(() => CreateFinding(repository: sl()));
   sl.registerLazySingleton(() => UpdateFinding(repository: sl())); // ✅ BARU
-
+  sl.registerLazySingleton(() => GetFindingsPage(repository: sl()));
+  
   sl.registerLazySingleton(
     () => FindingBloc(
       repository: sl(),

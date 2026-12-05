@@ -4,9 +4,6 @@ import 'package:core/core.dart';
 import 'package:capa/presentation/pages/capa_list_page.dart';
 import 'package:finding/presentation/pages/finding_list_page.dart';
 import 'dashboard_page.dart';
-import 'package:get_it/get_it.dart';
-import 'package:finding/presentation/bloc/finding_bloc.dart';
-import 'package:finding/presentation/bloc/finding_event.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -20,7 +17,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _selectTab(int index) {
     setState(() => _currentIndex = index);
-    if (index == 2) GetIt.I<FindingBloc>().add(const LoadFindings());
   }
 
   @override
@@ -43,7 +39,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               KeyedSubtree(
                 key: ValueKey('FindingListPage-$rev'),
-                child: const FindingListPage(),
+                child: FindingListPage(isActive: _currentIndex == 2),
               ),
               KeyedSubtree(
                 key: ValueKey('CapaListPage-$rev'),

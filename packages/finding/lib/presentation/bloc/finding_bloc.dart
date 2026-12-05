@@ -76,8 +76,6 @@ class FindingBloc extends Bloc<FindingEvent, FindingState> {
 
       emit(FindingCreated(finding: finding));
 
-      final findings = await repository.getFindings();
-      emit(FindingLoaded(findings: findings));
     } catch (e) {
       emit(FindingError(message: e.toString()));
     }
@@ -111,8 +109,6 @@ class FindingBloc extends Bloc<FindingEvent, FindingState> {
 
       emit(FindingUpdated(finding: finding));
 
-      final findings = await repository.getFindings();
-      emit(FindingLoaded(findings: findings));
     } catch (e) {
       emit(FindingError(message: e.toString()));
     }

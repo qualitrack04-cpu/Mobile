@@ -20,3 +20,4 @@ export 'presentation/widgets/evidence_grid.dart';
 export 'presentation/widgets/finding_card.dart';
 export 'presentation/widgets/severity_badge.dart';
 export 'presentation/widgets/finding_category_style.dart';
+export 'domain/usecases/get_findings_page.dart';

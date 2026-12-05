@@ -3,6 +3,7 @@ import 'package:finding/data/datasources/finding_remote_datasource.dart';
 import 'package:finding/domain/entities/finding.dart';
 import 'package:finding/domain/entities/finding_severity.dart';
 import 'package:finding/domain/repositories/finding_repository.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class FindingRepositoryImpl implements FindingRepository {
   final FindingRemoteDatasource datasource;
@@ -23,6 +24,28 @@ class FindingRepositoryImpl implements FindingRepository {
     }
   }
 
+  @override
+  Future<PagedResult<Finding>> getFindingsPage({
+    String? categoryName,
+    int page = 1,
+    int size = 10,
+  }) async {
+    try {
+      return await datasource.getFindingsPage(
+        categoryName: categoryName,
+        page: page,
+        size: size,
+      );
+    } catch (e) {
+      throw Exception(
+        ApiService.englishErrorMessage(
+          e,
+          fallback: 'Failed to load findings. Please try again.',
+        ),
+      );
+    }
+  }
+  
   @override
   Future<Finding> getFindingDetail(String id) async {
     try {

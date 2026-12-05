@@ -177,6 +177,28 @@ class FindingRemoteDatasource {
     return findings;
   }
 
+  /// Satu halaman finding untuk daftar operasional. Urutan, filter 24 jam,
+  /// dan status CAPA sudah diurus server, jadi /api/capas tidak dipanggil.
+  Future<PagedResult<FindingModel>> getFindingsPage({
+    String? categoryName,
+    int page = 1,
+    int size = 10,
+  }) async {
+    final result = await apiService.getPage(
+      '/api/findings',
+      page: page,
+      size: size,
+      filters: {
+        'operational': true,
+        if (categoryName != null && categoryName.isNotEmpty)
+          'categoryName': categoryName,
+      },
+    );
+    return result.map(
+      (json) => FindingModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+  
   Future<FindingModel> getFindingDetail(String id) async {
     final response = await apiService.client.get('/api/findings/$id');
     return FindingModel.fromJson(response.data as Map<String, dynamic>);

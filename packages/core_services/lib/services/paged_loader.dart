@@ -37,8 +37,9 @@ class PagedLoader<T> extends ChangeNotifier {
       (status == LoadStatus.loading && items.isEmpty);
 
   /// Muat ulang dari halaman 1. Data lama tetap tampil selama memuat.
-  Future<void> reload() async {
+  Future<void> reload({bool clear = false}) async {
     final gen = ++_generation;
+    if (clear) items = [];
     status = LoadStatus.loading;
     error = null;
     isLoadingMore = false;

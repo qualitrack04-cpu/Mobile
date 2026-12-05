@@ -1,9 +1,14 @@
 import 'package:finding/domain/entities/finding.dart';
 import 'package:finding/domain/entities/finding_severity.dart';
+import 'package:core_services/services/paged_result.dart';
 
 abstract class FindingRepository {
   Future<List<Finding>> getFindings({FindingStatus? status});
-
+  Future<PagedResult<Finding>> getFindingsPage({
+    String? categoryName,
+    int page = 1,
+    int size = 10,
+  });
   Future<Finding> getFindingDetail(String id);
 
   Future<Finding> createFinding({

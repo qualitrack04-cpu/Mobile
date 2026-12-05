@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:finding/domain/entities/finding.dart';
 import 'package:finding/domain/entities/finding_severity.dart';
+import 'package:finding/domain/usecases/get_findings_page.dart';
 import 'package:finding/presentation/bloc/finding_bloc.dart';
-import 'package:finding/presentation/bloc/finding_event.dart';
-import 'package:finding/presentation/bloc/finding_state.dart';
 import 'package:finding/presentation/pages/finding_form_page.dart';
 import 'package:finding/presentation/pages/finding_detail_page.dart';
 import 'package:finding/presentation/pages/finding_edit_page.dart';
@@ -18,27 +17,32 @@ import 'package:finding/presentation/widgets/finding_category_style.dart';
 import 'package:finding/data/datasources/finding_remote_datasource.dart';
 
 class FindingListPage extends StatelessWidget {
-  const FindingListPage({super.key});
+  const FindingListPage({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: GetIt.instance<FindingBloc>()..add(const LoadFindings()),
-      child: const _FindingListView(),
+      value: GetIt.instance<FindingBloc>(),
+      child: _FindingListView(isActive: isActive),
     );
   }
 }
 
 class _FindingListView extends StatefulWidget {
-  const _FindingListView();
+  const _FindingListView({required this.isActive});
+
+  final bool isActive;
 
   @override
   State<_FindingListView> createState() => _FindingListViewState();
 }
 
 class _FindingListViewState extends State<_FindingListView> {
-  List<Finding> _lastFindings = [];
-  bool _isFirstLoad = true;
+  late final PagedLoader<Finding> _loader;
+  final _scrollController = ScrollController();
+
   UserRole _role = UserRole.unknown;
   String _userName = '';
   String _userId = '';
@@ -50,8 +54,41 @@ class _FindingListViewState extends State<_FindingListView> {
   @override
   void initState() {
     super.initState();
+    _loader = PagedLoader<Finding>(
+      idOf: (f) => f.id,
+      // Dibaca saat dipanggil, jadi selalu memakai kategori terpilih.
+      fetch: (page, size) => GetIt.instance<GetFindingsPage>()(
+        categoryName: _selectedCategory?.name,
+        page: page,
+        size: size,
+      ),
+    )..reload();
+    _scrollController.addListener(_maybeLoadMore);
     _loadUserRole();
     _syncColors();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _loader.dispose();
+    super.dispose();
+  }
+
+  /// Tab Finding dibuka lagi dari tab lain: muat ulang dari halaman 1.
+  @override
+  void didUpdateWidget(covariant _FindingListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _loader.reload();
+    }
+  }
+
+  void _maybeLoadMore() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 400) {
+      _loader.loadMore();
+    }
   }
 
   /// Memuat kategori (sekaligus mendaftarkan warnanya ke
@@ -62,27 +99,18 @@ class _FindingListViewState extends State<_FindingListView> {
           await GetIt.instance<FindingRemoteDatasource>().getCategories();
       if (!mounted) return;
       setState(() {
-        _categories = [...list]..sort((a, b) {
-            final r = FindingCategoryStyle.rank(a.name)
-                .compareTo(FindingCategoryStyle.rank(b.name));
-            return r != 0 ? r : a.name.compareTo(b.name);
-          });
+        // Urutan mengikuti System Configuration (admin), tanpa sort lokal.
+        _categories = [...list];
         // Kategori terpilih bisa saja sudah dinonaktifkan admin.
         if (_selectedCategory != null &&
             !_categories.contains(_selectedCategory)) {
           _selectedCategory = null;
+          _loader.reload(clear: true);
         }
       });
     } catch (_) {
       // Gagal diam-diam: chip lama dan warna lama tetap dipakai.
     }
-  }
-
-  bool _matchesCategory(Finding f, FindingCategory c) {
-    if (f.category.id.isNotEmpty && c.id.isNotEmpty) {
-      return f.category.id == c.id;
-    }
-    return f.category.name.toLowerCase() == c.name.toLowerCase();
   }
 
   Future<void> _loadUserRole() async {
@@ -95,6 +123,28 @@ class _FindingListViewState extends State<_FindingListView> {
       });
     }
   }
+
+  void _selectCategory(FindingCategory? category) {
+    if (_selectedCategory == category) return;
+    setState(() => _selectedCategory = category);
+    _loader.reload(clear: true);
+  }
+
+  List<Finding> _skeletonList() => List.generate(
+    3,
+    (_) => Finding(
+      id: '',
+      title: 'Loading Title',
+      category: const FindingCategory(id: '', name: 'OFI'),
+      description: 'Loading Description Here',
+      clauseRef: '-',
+      foundAt: DateTime.now(),
+      status: FindingStatus.open,
+      department: 'Department Name',
+      reporter: '',
+      reporterId: '',
+    ),
+  );
 
   // ------------------------------------------------------------ filter chip
 
@@ -116,7 +166,7 @@ class _FindingListViewState extends State<_FindingListView> {
                 : FindingCategoryStyle.color(category.name);
 
             return GestureDetector(
-              onTap: () => setState(() => _selectedCategory = category),
+              onTap: () => _selectCategory(category),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -191,200 +241,160 @@ class _FindingListViewState extends State<_FindingListView> {
       body: Column(
         children: [
           _buildFilterChips(),
-          Expanded(child: _buildList()),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: _loader,
+              builder: (context, _) => _buildList(),
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildList() {
-    return BlocConsumer<FindingBloc, FindingState>(
-      listener: (context, state) {
-        if (state is FindingLoaded) {
-          _lastFindings = state.findings;
-          _isFirstLoad = false;
-        }
-      },
-      builder: (context, state) {
-        final isLoading = state is FindingLoading || state is FindingInitial;
-        final findings =
-            state is FindingLoaded ? state.findings : _lastFindings;
+    if (_loader.status == LoadStatus.failure && _loader.items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loader.reload,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 40,
+              color: AppColors.textDisabled,
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                _loader.error ?? 'Failed to load findings.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
+            TextButton(
+              onPressed: _loader.reload,
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      );
+    }
 
-        if (state is FindingError) {
-          return RefreshIndicator(
-            onRefresh: () async {
-              context.read<FindingBloc>().add(const LoadFindings());
-              await Future.delayed(const Duration(milliseconds: 800));
-            },
+    final isLoading = _loader.isFirstLoading;
+    final findings = isLoading ? _skeletonList() : _loader.items;
+    final selected = _selectedCategory;
+
+    // Kalau halaman pertama belum memenuhi layar, tidak ada scroll yang
+    // memicu load-more, jadi dicek setelah frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore();
+    });
+
+    return Stack(
+      children: [
+        if (!isLoading && findings.isEmpty)
+          Center(
+            child: Text(
+              selected == null
+                  ? 'No Finding is available'
+                  : 'No ${selected.label} finding',
+              style: const TextStyle(
+                color: Colors.black54,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+
+        RefreshIndicator(
+          onRefresh: _loader.reload,
+          child: Skeletonizer(
+            enabled: isLoading,
             child: ListView(
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
               children: [
-                SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                Icon(
-                  Icons.cloud_off_outlined,
-                  size: 40,
-                  color: AppColors.textDisabled,
-                ),
-                const SizedBox(height: 10),
-                Center(
-                  child: Text(
-                    state.message.replaceFirst('Exception: ', ''),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red),
+                for (var i = 0; i < findings.length; i++)
+                  _FindingCard(
+                    key: findings[i].id.isEmpty
+                        ? ValueKey('skeleton_$i')
+                        : ValueKey(findings[i].id),
+                    finding: findings[i],
+                    role: _role,
+                    userName: _userName,
+                    userId: _userId,
+                    onChanged: _loader.reload,
                   ),
-                ),
-                TextButton(
-                  onPressed: () =>
-                      context.read<FindingBloc>().add(const LoadFindings()),
-                  child: const Text('Try again'),
-                ),
+                if (_loader.isLoadingMore)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    ),
+                  )
+                else if (_loader.loadMoreError != null)
+                  TextButton(
+                    onPressed: () => _loader.loadMore(retry: true),
+                    child: Text(_loader.loadMoreError!),
+                  ),
               ],
             ),
-          );
-        }
-
-        // Skeleton placeholder saat first load.
-        final skeletonCount = _isFirstLoad ? 3 : _lastFindings.length;
-        final skeletonList = List.generate(
-          skeletonCount,
-          (_) => Finding(
-            id: '',
-            title: 'Loading Title',
-            category: const FindingCategory(id: '', name: 'OFI'),
-            description: 'Loading Description Here',
-            clauseRef: '-',
-            foundAt: DateTime.now(),
-            status: FindingStatus.open,
-            department: 'Department Name',
-            reporter: '',
-            reporterId: '',
           ),
-        );
+        ),
 
-        // Sembunyikan finding Closed lebih dari 24 jam.
-        final filteredFindings = findings.where((finding) {
-          if (finding.status == FindingStatus.closed) {
-            if (finding.capaClosedAt != null) {
-              final diff = DateTime.now().toUtc().difference(
-                finding.capaClosedAt!.toUtc(),
-              );
-              return diff.inHours < 24;
-            }
-            return false;
-          }
-          return true;
-        }).toList();
+        // FAB tambah finding baru
+        if (_role.canCreateFinding)
+          Positioned(
+            bottom: 16,
+            right: 16,
+            child: Builder(
+              builder: (context) {
+                final screenWidth = MediaQuery.of(context).size.width;
+                final fabSize = (screenWidth * 0.18).clamp(64.0, 88.0);
 
-        // Filter kategori dari chip.
-        final selected = _selectedCategory;
-        final byCategory = selected == null
-            ? filteredFindings
-            : filteredFindings
-                .where((f) => _matchesCategory(f, selected))
-                .toList();
+                return SizedBox(
+                  width: fabSize,
+                  height: fabSize,
+                  child: FloatingActionButton(
+                    backgroundColor: AppColors.primaryLight,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(fabSize * 0.25),
+                    ),
+                    onPressed: () async {
+                      final bloc = context.read<FindingBloc>();
 
-        final displayList = isLoading ? skeletonList : byCategory;
+                      final result = await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BlocProvider.value(
+                            value: bloc,
+                            child: const FindingFormPage(),
+                          ),
+                        ),
+                      );
 
-        final sortedFindings = List.of(displayList)
-          ..sort((a, b) {
-            final r = FindingCategoryStyle.rank(
-              a.category.name,
-            ).compareTo(FindingCategoryStyle.rank(b.category.name));
-            return r != 0 ? r : a.category.name.compareTo(b.category.name);
-          });
-
-        return Stack(
-          children: [
-            if (!isLoading && sortedFindings.isEmpty)
-              Center(
-                child: Text(
-                  selected == null
-                      ? 'No Finding is available'
-                      : 'No ${selected.label} finding',
-                  style: const TextStyle(
-                    color: Colors.black54,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+                      // FindingFormPage mengembalikan Finding saat berhasil
+                      if (result != null && mounted) _loader.reload();
+                    },
+                    child: Icon(
+                      Icons.add,
+                      color: Colors.white,
+                      size: fabSize * 0.45,
+                    ),
                   ),
-                ),
-              ),
-
-            RefreshIndicator(
-              onRefresh: () async {
-                context.read<FindingBloc>().add(const LoadFindings());
-                _syncColors();
-                await Future.delayed(const Duration(milliseconds: 800));
+                );
               },
-              child: Skeletonizer(
-                enabled: isLoading,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                  children: [
-                    if (isLoading || sortedFindings.isNotEmpty)
-                      ...sortedFindings.map(
-                        (finding) => _FindingCard(
-                          finding: finding,
-                          role: _role,
-                          userName: _userName,
-                          userId: _userId,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ),
-
-            // FAB tambah finding baru
-            if (_role.canCreateFinding)
-              Positioned(
-                bottom: 16,
-                right: 16,
-                child: Builder(
-                  builder: (context) {
-                    final screenWidth = MediaQuery.of(context).size.width;
-                    final fabSize = (screenWidth * 0.18).clamp(64.0, 88.0);
-
-                    return SizedBox(
-                      width: fabSize,
-                      height: fabSize,
-                      child: FloatingActionButton(
-                        backgroundColor: AppColors.primaryLight,
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(fabSize * 0.25),
-                        ),
-                        onPressed: () async {
-                          final bloc = context.read<FindingBloc>();
-
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => BlocProvider.value(
-                                value: bloc,
-                                child: const FindingFormPage(),
-                              ),
-                            ),
-                          );
-
-                          // FindingFormPage mengembalikan Finding saat berhasil
-                          if (result != null && context.mounted) {
-                            bloc.add(const LoadFindings());
-                          }
-                        },
-                        child: Icon(
-                          Icons.add,
-                          color: Colors.white,
-                          size: fabSize * 0.45,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 }
@@ -395,11 +405,16 @@ class _FindingCard extends StatelessWidget {
   final String userName;
   final String userId;
 
+  /// Dipanggil setelah finding berhasil diubah, untuk memuat ulang daftar.
+  final VoidCallback onChanged;
+
   const _FindingCard({
+    super.key,
     required this.finding,
     required this.role,
     required this.userName,
     required this.userId,
+    required this.onChanged,
   });
 
   @override
@@ -450,7 +465,6 @@ class _FindingCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
 
-              // description
               Text(
                 finding.description,
                 maxLines: 2,
@@ -472,17 +486,14 @@ class _FindingCard extends StatelessWidget {
                         final result = await Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder:
-                                (_) => BlocProvider.value(
-                                  value: bloc,
-                                  child: FindingEditPage(finding: finding),
-                                ),
+                            builder: (_) => BlocProvider.value(
+                              value: bloc,
+                              child: FindingEditPage(finding: finding),
+                            ),
                           ),
                         );
                         // FindingEditPage mengembalikan Finding saat berhasil
-                        if (result != null && context.mounted) {
-                          bloc.add(const LoadFindings());
-                        }
+                        if (result != null) onChanged();
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -513,14 +524,14 @@ class _FindingCard extends StatelessWidget {
                       ),
                     )
                   else
-                    const SizedBox.shrink(), // Kosong jika tidak boleh edit
+                    const SizedBox.shrink(),
                   GestureDetector(
                     onTap: () {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder:
-                              (_) => FindingDetailPage(findingId: finding.id),
+                          builder: (_) =>
+                              FindingDetailPage(findingId: finding.id),
                         ),
                       );
                     },
