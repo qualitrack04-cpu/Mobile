@@ -15,38 +15,73 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:finding/presentation/widgets/finding_category_style.dart';
 import 'package:finding/data/datasources/finding_remote_datasource.dart';
+import 'package:capa/domain/usecases/get_capas_page.dart';
 
 class CapaListPage extends StatelessWidget {
-  const CapaListPage({super.key});
+  const CapaListPage({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: GetIt.instance<CapaBloc>()..add(const LoadCapas()),
-      child: const _CapaListView(),
+      value: GetIt.instance<CapaBloc>(),
+      child: _CapaListView(isActive: isActive),
     );
   }
 }
 
 class _CapaListView extends StatefulWidget {
-  const _CapaListView();
+  const _CapaListView({required this.isActive});
+
+  final bool isActive;
 
   @override
   State<_CapaListView> createState() => _CapaListViewState();
 }
 
 class _CapaListViewState extends State<_CapaListView> {
-  List<Capa> _lastCapas = [];
-  bool _isFirstLoad = true;
+  late final PagedLoader<Capa> _loader;
+  final _scrollController = ScrollController();
   UserRole _role = UserRole.unknown;
   String _userId = '';
   String _userName = '';
+  int _failedRefresh = 0;
 
   @override
   void initState() {
     super.initState();
+    _loader = PagedLoader<Capa>(
+      idOf: (c) => c.id,
+      fetch: (page, size) =>
+          GetIt.instance<GetCapasPage>()(page: page, size: size),
+    )..reload();
+    _scrollController.addListener(_maybeLoadMore);
     _loadUserRole();
     _syncColors();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _loader.dispose();
+    super.dispose();
+  }
+
+  /// Tab CAPA dibuka lagi dari tab lain: muat ulang dari halaman 1.
+  @override
+  void didUpdateWidget(covariant _CapaListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _loader.reload();
+    }
+  }
+  
+  void _maybeLoadMore() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 400) {
+      _loader.loadMore();
+    }
   }
 
   Future<void> _syncColors() async {
@@ -65,196 +100,197 @@ class _CapaListViewState extends State<_CapaListView> {
     }
   }
 
-  List<Capa> _filterCapas(List<Capa> capas) {
-    final now = DateTime.now();
-    return capas.where((capa) {
-      if (capa.status == 'Closed') {
-        if (capa.closedAt != null) {
-          // Pastikan perbedaan waktu dihitung dalam UTC untuk menghindari masalah zona waktu
-          final diff = now.toUtc().difference(capa.closedAt!.toUtc());
-          return diff.inHours < 24;
-        }
-        // Jika statusnya Closed tapi tidak ada data closedAt, sembunyikan saja.
-        return false;
-      }
-      return true; // Tampilkan yang Open, In Progress, Pending Verification
-    }).toList();
-  }
+  List<Capa> _skeletonList() => List.generate(
+    3,
+    (_) => Capa(
+      id: '',
+      findingId: '',
+      findingCategory: 'OFI',
+      findingTitle: 'Loading Finding Title',
+      picId: '',
+      picName: 'Loading PIC Name',
+      rootCause: 'Loading Root Cause',
+      correctiveAction: 'Loading Corrective Action Here',
+      preventiveAction: '',
+      deadline: DateTime.now(),
+      isClosed: false,
+      status: 'Pending Verification',
+      createdAt: DateTime.now(),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-        title: Text(
-          'CAPA',
-          style: GoogleFonts.inter(
-            fontSize: (screenWidth * 0.06).clamp(20.0, 24.0),
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
-          ),
-        ),
-      ),
-      body: BlocConsumer<CapaBloc, CapaState>(
-        listener: (context, state) {
-          if (state is CapaLoaded) {
-            _lastCapas = state.capas;
-            _isFirstLoad = false;
-          }
-        },
-        builder: (context, state) {
-          final isLoading = state is CapaLoading || state is CapaInitial;
-          final capas = state is CapaLoaded ? state.capas : _lastCapas;
-
-          if (state is CapaError) {
-            return Center(
-              child: Text(
-                state.message,
-                style: const TextStyle(color: Colors.red),
+    return BlocListener<CapaBloc, CapaState>(
+      listener: (context, state) {
+        if (state is CapaStatusUpdated) {
+          _loader.reload();
+        } else if (state is CapaStatusUpdateFailed) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(state.message.replaceFirst('Exception: ', '')),
+                backgroundColor: Colors.red,
               ),
             );
-          }
-
-          // Skeleton placeholder saat first load
-          // Gunakan jumlah data sebelumnya agar tidak misleading
-          final skeletonCount = _isFirstLoad ? 3 : _lastCapas.length;
-          final skeletonList = List.generate(
-            skeletonCount,
-            (_) => Capa(
-              id: '',
-              findingId: '',
-              findingCategory:
-                  'OFI', // OFI menggunakan warna netral (abu/biru muda)
-              findingTitle: 'Loading Finding Title',
-              picId: '',
-              picName: 'Loading PIC Name',
-              rootCause: 'Loading Root Cause',
-              correctiveAction: 'Loading Corrective Action Here',
-              preventiveAction: '',
-              deadline: DateTime.now(),
-              isClosed: false,
-              status: 'Pending Verification', // Status yang warnanya netral
-              createdAt: DateTime.now(),
+          setState(() => _failedRefresh++);
+          _loader.reload();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          title: Text(
+            'CAPA',
+            style: GoogleFonts.inter(
+              fontSize: (screenWidth * 0.06).clamp(20.0, 24.0),
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
             ),
-          );
+          ),
+        ),
+        body: ListenableBuilder(
+          listenable: _loader,
+          builder: (context, _) => _buildBody(),
+        ),
+      ),
+    );
+  }
 
-          final filteredCapas = _filterCapas(capas);
+  Widget _buildBody() {
+    if (_loader.status == LoadStatus.failure && _loader.items.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _loader.error ?? 'Failed to load CAPA items.',
+              style: const TextStyle(color: Colors.red),
+            ),
+            TextButton(
+              onPressed: _loader.reload,
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      );
+    }
 
-          filteredCapas.sort((a, b) {
-            final aDone = CapaStatusStyle.isTerminal(a.status);
-            final bDone = CapaStatusStyle.isTerminal(b.status);
-            if (aDone && !bDone) return 1;
-            if (!aDone && bDone) return -1;
-            return a.deadline.compareTo(b.deadline);
-          });
+    final isLoading = _loader.isFirstLoading;
+    final capas = isLoading ? _skeletonList() : _loader.items;
 
-          final displayList = isLoading ? skeletonList : filteredCapas;
+    // Kalau halaman pertama belum memenuhi layar, tidak ada scroll yang
+    // memicu load-more, jadi dicek setelah frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore();
+    });
 
-          return Stack(
-            children: [
-              // Empty state centered exactly on the screen
-              if (!isLoading && displayList.isEmpty)
-                const Center(
-                  child: Text(
-                    'No CAPA is available',
-                    style: TextStyle(
-                      color: Colors.black54,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-
-              RefreshIndicator(
-                onRefresh: () async {
-                  context.read<CapaBloc>().add(const LoadCapas());
-                  await Future.delayed(const Duration(milliseconds: 800));
-                },
-                child: Skeletonizer(
-                  enabled: isLoading,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                    children: [
-                      if (isLoading || displayList.isNotEmpty)
-                        ...displayList.asMap().entries.map((entry) {
-                          final index = entry.key;
-                          final capa = entry.value;
-                          return _CapaCard(
-                            key:
-                                capa.id.isEmpty
-                                    ? ValueKey('skeleton_$index')
-                                    : ValueKey(capa.id),
-                            capa: capa,
-                            role: _role,
-                            userId: _userId,
-                            userName: _userName,
-                          );
-                        }),
-                    ],
-                  ),
-                ),
+    return Stack(
+      children: [
+        if (!isLoading && capas.isEmpty)
+          const Center(
+            child: Text(
+              'No CAPA is available',
+              style: TextStyle(
+                color: Colors.black54,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
               ),
+            ),
+          ),
 
-              // FAB
-              // FAB
-              if (_role.canManageCapa)
-                Positioned(
-                  bottom: 16,
-                  right: 16,
-                  child: Builder(
-                    builder: (context) {
-                      final screenWidth = MediaQuery.of(context).size.width;
-
-                      // ukuran FAB dinamis seperti AuditListPage
-                      final fabSize = (screenWidth * 0.18).clamp(64.0, 88.0);
-
-                      return SizedBox(
-                        width: fabSize,
-                        height: fabSize,
-                        child: FloatingActionButton(
-                          backgroundColor: AppColors.primaryLight,
-                          elevation: 4,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(fabSize * 0.25),
+        RefreshIndicator(
+          onRefresh: _loader.reload,
+          child: Skeletonizer(
+            enabled: isLoading,
+            child: ListView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+              children: [
+                for (var i = 0; i < capas.length; i++)
+                  _CapaCard(
+                    key: capas[i].id.isEmpty
+                        ? ValueKey('skeleton_$i')
+                        : ValueKey(
+                            '${capas[i].id}-${capas[i].status}-$_failedRefresh',
                           ),
-                          onPressed: () async {
-                            final bloc = context.read<CapaBloc>();
+                    capa: capas[i],
+                    role: _role,
+                    userId: _userId,
+                    userName: _userName,
+                  ),
+                if (_loader.isLoadingMore)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    ),
+                  )
+                else if (_loader.loadMoreError != null)
+                  TextButton(
+                    onPressed: () => _loader.loadMore(retry: true),
+                    child: Text(_loader.loadMoreError!),
+                  ),
+              ],
+            ),
+          ),
+        ),
 
-                            final result = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder:
-                                    (_) => BlocProvider.value(
-                                      value: bloc,
-                                      child: const CapaFormPage(),
-                                    ),
-                              ),
-                            );
+        if (_role.canManageCapa)
+          Positioned(
+            bottom: 16,
+            right: 16,
+            child: Builder(
+              builder: (context) {
+                final screenWidth = MediaQuery.of(context).size.width;
+                final fabSize = (screenWidth * 0.18).clamp(64.0, 88.0);
 
-                            if (result == true && context.mounted) {
-                              bloc.add(const LoadCapas());
-                            }
-                          },
-                          child: Icon(
-                            Icons.add,
-                            color: Colors.white,
-                            size: fabSize * 0.45,
+                return SizedBox(
+                  width: fabSize,
+                  height: fabSize,
+                  child: FloatingActionButton(
+                    backgroundColor: AppColors.primaryLight,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(fabSize * 0.25),
+                    ),
+                    onPressed: () async {
+                      final bloc = context.read<CapaBloc>();
+
+                      final result = await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BlocProvider.value(
+                            value: bloc,
+                            child: const CapaFormPage(),
                           ),
                         ),
                       );
+
+                      if (result == true && mounted) _loader.reload();
                     },
+                    child: Icon(
+                      Icons.add,
+                      color: Colors.white,
+                      size: fabSize * 0.45,
+                    ),
                   ),
-                ),
-            ],
-          );
-        },
-      ),
+                );
+              },
+            ),
+          ),
+      ],
     );
   }
 }
@@ -279,7 +315,7 @@ class _CapaCard extends StatefulWidget {
 
 class _CapaCardState extends State<_CapaCard> {
   late String _currentStatus;
-
+  bool _isSaving = false;
   /// Auditee hanya boleh sampai Pending Verification.
   /// Status Closed khusus Quality Manager / Auditor Internal.
   List<String> get _availableStatuses {
@@ -299,6 +335,14 @@ class _CapaCardState extends State<_CapaCard> {
   void initState() {
     super.initState();
     _currentStatus = widget.capa.status;
+  }
+
+  @override
+  void didUpdateWidget(covariant _CapaCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Saat sedang menyimpan, pertahankan pilihan user supaya tidak
+    // sempat kembali ke status lama.
+    if (!_isSaving) _currentStatus = widget.capa.status;
   }
 
   /// PIC dicocokkan lewat ID atau nama user yang sedang login.
@@ -545,7 +589,10 @@ class _CapaCardState extends State<_CapaCard> {
                       // ... dialog konfirmasi + simpan pref, tidak berubah
                     }
 
-                    setState(() => _currentStatus = newStatus);
+                    setState(() {
+                      _currentStatus = newStatus;
+                      _isSaving = true;
+                    });
 
                     if (!context.mounted) return;
                     context.read<CapaBloc>().add(

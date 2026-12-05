@@ -79,6 +79,29 @@ class CapaRemoteDatasource {
     }
   }
 
+  /// Satu halaman CAPA untuk daftar operasional (diurutkan dan disaring
+  /// server). Status CAPA dimuat sekali per reload, yaitu saat halaman 1.
+  Future<PagedResult<CapaModel>> getCapasPage({
+    int page = 1,
+    int size = 10,
+  }) async {
+    try {
+      final sync = page == 1 ? syncStatuses() : Future<void>.value();
+      final result = await apiService.getPage(
+        '/api/capas',
+        page: page,
+        size: size,
+        filters: {'operational': true},
+      );
+      await sync;
+      return result.map(
+        (json) => CapaModel.fromJson(json as Map<String, dynamic>),
+      );
+    } catch (e) {
+      throw Exception(_parseError(e, 'Failed to load CAPA items.'));
+    }
+  }
+  
   // GET /api/capas/{id}
   Future<CapaModel> getCapaDetail(String id) async {
     try {

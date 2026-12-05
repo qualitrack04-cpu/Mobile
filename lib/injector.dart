@@ -22,6 +22,7 @@ import 'package:capa/domain/usecases/get_capa_detail.dart';
 import 'package:capa/domain/usecases/create_capa.dart';
 import 'package:capa/domain/usecases/closeout_capa.dart';
 import 'package:capa/presentation/bloc/capa_bloc.dart';
+import 'package:capa/domain/usecases/get_capas_page.dart';
 
 // Audit
 import 'package:audit/data/datasources/audit_remote_datasource.dart';
@@ -90,6 +91,7 @@ Future<void> init() async {
 
   sl.registerLazySingleton(() => GetCapas(repository: sl()));
   sl.registerLazySingleton(() => GetCapaDetail(repository: sl()));
+  sl.registerLazySingleton(() => GetCapasPage(repository: sl()));
   sl.registerLazySingleton(() => CreateCapa(repository: sl()));
   sl.registerLazySingleton(() => CloseoutCapa(repository: sl()));
 

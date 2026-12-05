@@ -7,8 +7,6 @@ import 'dashboard_page.dart';
 import 'package:get_it/get_it.dart';
 import 'package:finding/presentation/bloc/finding_bloc.dart';
 import 'package:finding/presentation/bloc/finding_event.dart';
-import 'package:capa/presentation/bloc/capa_bloc.dart';
-import 'package:capa/presentation/bloc/capa_event.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -20,17 +18,9 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _currentIndex = 0;
 
-  // Halaman lain tetap const dan dibuat sekali.
-  final List<Widget> _otherPages = const [
-    AuditListPage(),
-    FindingListPage(),
-    CapaListPage(),
-  ];
-
   void _selectTab(int index) {
     setState(() => _currentIndex = index);
     if (index == 2) GetIt.I<FindingBloc>().add(const LoadFindings());
-    if (index == 3) GetIt.I<CapaBloc>().add(const LoadCapas());
   }
 
   @override
@@ -47,11 +37,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onOpenAuditPlan: () => _selectTab(1),
                 onOpenCapa: () => _selectTab(3),
               ),
-              for (final page in _otherPages)
-                KeyedSubtree(
-                  key: ValueKey('${page.runtimeType}-$rev'),
-                  child: page,
-                ),
+              KeyedSubtree(
+                key: ValueKey('AuditListPage-$rev'),
+                child: const AuditListPage(),
+              ),
+              KeyedSubtree(
+                key: ValueKey('FindingListPage-$rev'),
+                child: const FindingListPage(),
+              ),
+              KeyedSubtree(
+                key: ValueKey('CapaListPage-$rev'),
+                child: CapaListPage(isActive: _currentIndex == 3),
+              ),
             ],
           );
         },

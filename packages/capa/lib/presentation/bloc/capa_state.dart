@@ -56,3 +56,25 @@ class CapaError extends CapaState {
   @override
   List<Object?> get props => [message];
 }
+
+// State berhasil update status dari card list
+class CapaStatusUpdated extends CapaState {
+  final String id;
+  final DateTime at = DateTime.now();
+
+  CapaStatusUpdated({required this.id});
+
+  @override
+  List<Object?> get props => [id, at];
+}
+
+// State gagal update status dari card list
+class CapaStatusUpdateFailed extends CapaState {
+  final String message;
+  final DateTime at = DateTime.now();
+
+  CapaStatusUpdateFailed({required this.message});
+
+  @override
+  List<Object?> get props => [message, at];
+}

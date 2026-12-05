@@ -75,7 +75,6 @@ class CapaBloc extends Bloc<CapaEvent, CapaState> {
     }
   }
 
-  // ✅ handler baru untuk update status dari card
   Future<void> _onUpdateCapaStatus(
     UpdateCapaStatusEvent event,
     Emitter<CapaState> emit,
@@ -83,7 +82,7 @@ class CapaBloc extends Bloc<CapaEvent, CapaState> {
     try {
       if (CapaStatusStyle.isTerminal(event.status)) {
         final prefs = await SharedPreferences.getInstance();
-        String userId = prefs.getString('user_id') ?? '';
+        final userId = prefs.getString('user_id') ?? '';
 
         await closeoutCapa(
           id: event.id,
@@ -94,14 +93,13 @@ class CapaBloc extends Bloc<CapaEvent, CapaState> {
       } else {
         await repository.updateCapaStatus(id: event.id, status: event.status);
       }
-
-      final capas = await getCapas();
-      emit(CapaLoaded(capas: capas));
+      // Halaman list yang me-reload sendiri, bukan bloc.
+      emit(CapaStatusUpdated(id: event.id));
     } catch (e) {
-      emit(CapaError(message: e.toString()));
+      emit(CapaStatusUpdateFailed(message: e.toString()));
     }
   }
-
+  
   Future<void> _onCloseoutCapa(
     CloseoutCapaEvent event,
     Emitter<CapaState> emit,

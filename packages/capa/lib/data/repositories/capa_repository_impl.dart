@@ -1,6 +1,7 @@
 import 'package:capa/data/datasources/capa_remote_datasource.dart';
 import 'package:capa/domain/entities/capa.dart';
 import 'package:capa/domain/repositories/capa_repository.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class CapaRepositoryImpl implements CapaRepository {
   final CapaRemoteDatasource datasource; // ← ganti tipe ini
@@ -16,6 +17,12 @@ class CapaRepositoryImpl implements CapaRepository {
     }
   }
 
+  @override
+  Future<PagedResult<Capa>> getCapasPage({int page = 1, int size = 10}) async {
+    // Pesan error dari datasource sudah bersih, teruskan apa adanya.
+    return datasource.getCapasPage(page: page, size: size);
+  }
+  
   @override
   Future<Capa> getCapaDetail(String id) async {
     try {
