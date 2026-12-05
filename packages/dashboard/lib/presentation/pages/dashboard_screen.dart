@@ -35,7 +35,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               KeyedSubtree(
                 key: ValueKey('AuditListPage-$rev'),
-                child: const AuditListPage(),
+                child: AuditListPage(isActive: _currentIndex == 1),
               ),
               KeyedSubtree(
                 key: ValueKey('FindingListPage-$rev'),

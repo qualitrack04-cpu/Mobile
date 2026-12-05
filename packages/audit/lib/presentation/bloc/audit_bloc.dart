@@ -76,10 +76,6 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
         isPriority: event.isPriority,
       );
       emit(AuditCreated(audit: audit));
-
-      // Reload list setelah create
-      final audits = await getAudits();
-      emit(AuditLoaded(audits: audits));
     } catch (e) {
       emit(AuditError(message: _extractMessage(e)));
     }
@@ -103,10 +99,6 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
         isPriority: event.isPriority,
       );
       emit(AuditUpdated(audit: audit));
-
-      // Reload list setelah update
-      final audits = await getAudits();
-      emit(AuditLoaded(audits: audits));
     } catch (e) {
       emit(AuditError(message: _extractMessage(e)));
     }
@@ -123,10 +115,6 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
         isFinished: event.isFinished,
       );
       emit(AuditMarkedFinished(audit: audit));
-
-      // Reload list setelah status berubah
-      final audits = await getAudits();
-      emit(AuditLoaded(audits: audits));
     } catch (e) {
       emit(AuditError(message: _extractMessage(e)));
     }
@@ -140,10 +128,6 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
     try {
       await repository.deleteAudit(event.audit);
       emit(AuditDeleted());
-
-      // Reload list setelah delete
-      final audits = await getAudits();
-      emit(AuditLoaded(audits: audits));
     } catch (e) {
       emit(AuditError(message: _extractMessage(e)));
     }
@@ -178,7 +162,6 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
     }
   }
 
-  // ✅ BARU: Submit semua jawaban ke backend dan selesaikan sesi
   Future<void> _onSubmitChecklist(
     SubmitChecklistEvent event,
     Emitter<AuditState> emit,
@@ -189,12 +172,7 @@ class AuditBloc extends Bloc<AuditEvent, AuditState> {
         sessionId: event.sessionId,
         checklists: event.checklists,
       );
-      // Gunakan audit.copyWith agar card di list langsung isFinished = true
       emit(AuditMarkedFinished(audit: event.audit.copyWith(isFinished: true)));
-
-      // Reload list agar status di list page ikut terupdate
-      final audits = await getAudits();
-      emit(AuditLoaded(audits: audits));
     } catch (e) {
       emit(AuditError(message: _extractMessage(e)));
     }

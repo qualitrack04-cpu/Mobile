@@ -45,6 +45,31 @@ class AuditRemoteDatasource {
     }
   }
 
+  /// Satu halaman audit untuk daftar operasional. Urutan, overdue, filter
+  /// prioritas, dan penyembunyian selesai >24 jam diurus server.
+  /// [filter]: 'all' atau 'priority'.
+  Future<PagedResult<AuditModel>> getAuditsPage({
+    String filter = 'all',
+    int page = 1,
+    int size = 10,
+  }) async {
+    try {
+      final result = await apiService.getPage(
+        '/api/audit-plans',
+        page: page,
+        size: size,
+        filters: {'operational': true, 'filter': filter},
+      );
+      return result.map(
+        (json) => AuditModel.fromJson(json as Map<String, dynamic>),
+      );
+    } catch (e) {
+      throw Exception(
+        _parseError(e, 'Failed to load audits. Please try again.'),
+      );
+    }
+  }
+  
   // POST /api/audit-plans
   Future<AuditEntity> createAudit({
     required String title,

@@ -43,6 +43,7 @@ import 'package:audit/domain/usecases/submit_checklist.dart';
 import 'package:audit/presentation/bloc/audit_bloc.dart';
 import 'package:core_services/services/report_pdf_service.dart';
 import 'package:core_services/services/department_service.dart';
+import 'package:audit/domain/usecases/get_audits_page.dart';
 
 //SPC
 import 'package:spc/data/datasources/spc_remote_datasource.dart';
@@ -127,6 +128,7 @@ Future<void> init() async {
 
   // Usecases
   sl.registerLazySingleton(() => GetAudits(repository: sl()));
+  sl.registerLazySingleton(() => GetAuditsPage(repository: sl()));
   sl.registerLazySingleton(() => CreateAudit(repository: sl()));
   sl.registerLazySingleton(() => UpdateAudit(repository: sl()));
   sl.registerLazySingleton(() => MarkAuditFinished(repository: sl()));

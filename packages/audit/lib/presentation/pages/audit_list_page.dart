@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:core_services/core_services.dart';
 
 import '../../domain/entities/audit_entity.dart';
+import '../../domain/usecases/get_audits_page.dart';
 import '../bloc/audit_bloc.dart';
 import '../bloc/audit_event.dart';
 import '../bloc/audit_state.dart';
@@ -17,37 +18,96 @@ import 'audit_form_page.dart';
 import 'audit_checklist_page.dart';
 
 class AuditListPage extends StatelessWidget {
-  const AuditListPage({super.key});
+  const AuditListPage({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: GetIt.instance<AuditBloc>()..add(const LoadAudits()),
-      child: const _AuditListView(),
+      value: GetIt.instance<AuditBloc>(),
+      child: _AuditListView(isActive: isActive),
     );
   }
 }
 
 class _AuditListView extends StatefulWidget {
-  const _AuditListView();
+  const _AuditListView({required this.isActive});
+
+  final bool isActive;
 
   @override
   State<_AuditListView> createState() => _AuditListViewState();
 }
 
 class _AuditListViewState extends State<_AuditListView> {
-  bool _isPrioritySelected = false;
   late final PageController _pageController;
+  late final PagedLoader<AuditEntity> _allLoader;
+  late final PagedLoader<AuditEntity> _priorityLoader;
+  final _allScroll = ScrollController();
+  final _priorityScroll = ScrollController();
+
+  UserRole _role = UserRole.unknown;
+  String _userName = '';
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: 0);
+
+    _allLoader = _newLoader('all');
+    _priorityLoader = _newLoader('priority');
+    _allLoader.reload();
+    _priorityLoader.reload();
+
+    _allScroll.addListener(() => _maybeLoadMore(_allLoader, _allScroll));
+    _priorityScroll.addListener(
+      () => _maybeLoadMore(_priorityLoader, _priorityScroll),
+    );
     _loadUserRole();
   }
 
-  UserRole _role = UserRole.unknown;
-  String _userName = '';
+  PagedLoader<AuditEntity> _newLoader(String filter) {
+    return PagedLoader<AuditEntity>(
+      idOf: (a) => a.id,
+      fetch: (page, size) => GetIt.instance<GetAuditsPage>()(
+        filter: filter,
+        page: page,
+        size: size,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _allScroll.dispose();
+    _priorityScroll.dispose();
+    _allLoader.dispose();
+    _priorityLoader.dispose();
+    super.dispose();
+  }
+
+  /// Tab Audit dibuka lagi dari tab lain: muat ulang kedua daftar.
+  @override
+  void didUpdateWidget(covariant _AuditListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) _reloadAll();
+  }
+
+  void _reloadAll() {
+    _allLoader.reload();
+    _priorityLoader.reload();
+  }
+
+  void _maybeLoadMore(
+    PagedLoader<AuditEntity> loader,
+    ScrollController controller,
+  ) {
+    if (controller.hasClients && controller.position.extentAfter < 400) {
+      loader.loadMore();
+    }
+  }
 
   Future<void> _loadUserRole() async {
     final prefs = await SharedPreferences.getInstance();
@@ -59,123 +119,112 @@ class _AuditListViewState extends State<_AuditListView> {
     }
   }
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(
+                isError ? Icons.error_outline : Icons.check_circle_outline,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(message)),
+            ],
+          ),
+          backgroundColor: isError ? AppColors.danger : AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          margin: const EdgeInsets.all(12),
+          duration: Duration(seconds: isError ? 4 : 2),
+        ),
+      );
   }
 
-  // ✅ FIX: Simpan list audit terakhir supaya tidak hilang saat state transisi
-  // (AuditLoading, AuditDeleted, AuditCreated, dll tidak menghapus list)
-  List<AuditEntity> _lastAudits = [];
-  bool _isFirstLoad = true;
-
-  /// Urutan (berlaku untuk tab All maupun Priority):
-  /// 1. Belum selesai, overdue paling atas (yang paling lama terlambat di atas).
-  /// 2. Belum selesai dan belum lewat, tanggal terdekat dulu.
-  /// 3. Sudah selesai paling bawah; yang baru selesai berada di paling bawah.
-  List<AuditEntity> _applyFilter(
-    List<AuditEntity> audits, {
-    required bool priorityOnly,
-  }) {
-    final now = DateTime.now();
-    final todayDate = DateTime(now.year, now.month, now.day);
-
-    bool isOverdue(AuditEntity e) =>
-        !e.isFinished && e.date.isBefore(todayDate);
-
-    final visibleAudits =
-        audits.where((e) {
-          if (!e.isFinished) return true;
-          if (e.completedAt == null) return true;
-          return now.difference(e.completedAt!).inHours <= 24;
-        }).toList();
-
-    final filtered =
-        priorityOnly
-            ? visibleAudits.where((e) => e.isPriority || isOverdue(e)).toList()
-            : List<AuditEntity>.from(visibleAudits);
-
-    filtered.sort((a, b) {
-      // 1. Belum selesai di atas, selesai di bawah
-      if (a.isFinished != b.isFinished) return a.isFinished ? 1 : -1;
-
-      // 2. Sudah selesai: yang baru selesai paling bawah.
-      //    Kalau completedAt kosong, pakai tanggal audit sebagai cadangan.
-      if (a.isFinished && b.isFinished) {
-        final aTime = a.completedAt ?? a.date;
-        final bTime = b.completedAt ?? b.date;
-        final byTime = aTime.compareTo(bTime);
-        return byTime != 0 ? byTime : a.title.compareTo(b.title);
-      }
-
-      // 3. Belum selesai: overdue paling atas
-      final aOverdue = isOverdue(a);
-      final bOverdue = isOverdue(b);
-      if (aOverdue != bOverdue) return aOverdue ? -1 : 1;
-
-      // 4. Tanggal terdekat dulu, judul sebagai pemutus seri
-      final byDate = a.date.compareTo(b.date);
-      return byDate != 0 ? byDate : a.title.compareTo(b.title);
-    });
-
-    return filtered;
-  }
+  List<AuditEntity> _skeletonList() => List.generate(
+    3,
+    (_) => AuditEntity(
+      id: '',
+      scheduleId: '',
+      title: 'Loading Audit Title Here',
+      auditorName: 'Loading Auditor Name',
+      isoTemplates: const ['ISO 9001:2015'],
+      department: 'Department Name',
+      date: DateTime.now(),
+      description: '',
+      isPriority: false,
+      isFinished: false,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final fabSize = (screenWidth * 0.18).clamp(64.0, 88.0);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-        title: Text(
-          'Audit Plan',
-          style: GoogleFonts.inter(
-            fontSize: (screenWidth * 0.06).clamp(20.0, 24.0),
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
-          ),
-        ),
-      ),
-
-      body: Column(
-        children: [
-          AuditFilter(
-            pageController: _pageController,
-            onChanged: (value) {
-              setState(() => _isPrioritySelected = value);
-              _pageController.animateToPage(
-                value ? 1 : 0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-              );
-            },
-          ),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (index) {
-                setState(() => _isPrioritySelected = index == 1);
-              },
-              children: [
-                _buildBody(isPriority: false),
-                _buildBody(isPriority: true),
-              ],
+    return BlocListener<AuditBloc, AuditState>(
+      listener: (context, state) {
+        if (state is AuditError) {
+          _showSnack(state.message, isError: true);
+        } else if (state is AuditCreated) {
+          _showSnack('Audit successfully created');
+          _reloadAll();
+        } else if (state is AuditUpdated) {
+          _showSnack('Audit successfully updated');
+          _reloadAll();
+        } else if (state is AuditDeleted) {
+          _showSnack('Audit successfully deleted');
+          _reloadAll();
+        } else if (state is AuditMarkedFinished) {
+          _reloadAll();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          title: Text(
+            'Audit Plan',
+            style: GoogleFonts.inter(
+              fontSize: (screenWidth * 0.06).clamp(20.0, 24.0),
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
             ),
           ),
-        ],
-      ),
-
-      floatingActionButton:
-          !_role.canCreateAudit
-              ? null
-              : SizedBox(
+        ),
+        body: Column(
+          children: [
+            AuditFilter(
+              pageController: _pageController,
+              onChanged: (isPriority) {
+                _pageController.animateToPage(
+                  isPriority ? 1 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeInOut,
+                );
+              },
+            ),
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                children: [
+                  _buildTab(_allLoader, _allScroll),
+                  _buildTab(_priorityLoader, _priorityScroll),
+                ],
+              ),
+            ),
+          ],
+        ),
+        floatingActionButton: !_role.canCreateAudit
+            ? null
+            : SizedBox(
                 width: fabSize,
                 height: fabSize,
                 child: FloatingActionButton(
@@ -188,11 +237,10 @@ class _AuditListViewState extends State<_AuditListView> {
                     await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder:
-                            (_) => BlocProvider.value(
-                              value: context.read<AuditBloc>(),
-                              child: const AuditFormPage(),
-                            ),
+                        builder: (_) => BlocProvider.value(
+                          value: context.read<AuditBloc>(),
+                          child: const AuditFormPage(),
+                        ),
                       ),
                     );
                   },
@@ -203,176 +251,55 @@ class _AuditListViewState extends State<_AuditListView> {
                   ),
                 ),
               ),
+      ),
     );
   }
 
-  Widget _buildBody({required bool isPriority}) {
-    return BlocConsumer<AuditBloc, AuditState>(
-      listener: (context, state) {
-        if (state is AuditError) {
-          _isFirstLoad = false;
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(state.message)),
-                  ],
+  Widget _buildTab(
+    PagedLoader<AuditEntity> loader,
+    ScrollController controller,
+  ) {
+    return ListenableBuilder(
+      listenable: loader,
+      builder: (context, _) {
+        // Gagal pada pemuatan pertama.
+        if (loader.status == LoadStatus.failure && loader.items.isEmpty) {
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: loader.reload,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 40,
+                  color: AppColors.textDisabled,
                 ),
-                backgroundColor: AppColors.danger,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                const SizedBox(height: 10),
+                Center(
+                  child: Text(
+                    loader.error ?? 'Failed to load audits.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red),
+                  ),
                 ),
-                margin: const EdgeInsets.all(12),
-              ),
-            );
-        }
-
-        if (state is AuditDeleted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: const Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                    SizedBox(width: 10),
-                    Text('Audit successfully deleted'),
-                  ],
+                TextButton(
+                  onPressed: loader.reload,
+                  child: const Text('Try again'),
                 ),
-                backgroundColor: AppColors.success,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                margin: const EdgeInsets.all(12),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-        }
-
-        if (state is AuditCreated) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: const Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                    SizedBox(width: 10),
-                    Text('Audit successfully created'),
-                  ],
-                ),
-                backgroundColor: AppColors.success,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                margin: const EdgeInsets.all(12),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-        }
-
-        if (state is AuditUpdated) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: const Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                    SizedBox(width: 10),
-                    Text('Audit successfully updated'),
-                  ],
-                ),
-                backgroundColor: AppColors.success,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                margin: const EdgeInsets.all(12),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-        }
-
-        // Update _lastAudits setiap kali dapat data baru
-        if (state is AuditLoaded) {
-          _lastAudits = state.audits;
-          _isFirstLoad = false;
-        }
-      },
-      builder: (context, state) {
-        final isLoading = state is AuditLoading || state is AuditInitial;
-        final audits = state is AuditLoaded ? state.audits : _lastAudits;
-
-        // Hitung dari list yang sudah difilter, supaya sama dengan yang akan tampil.
-        final cachedVisible = _applyFilter(
-          _lastAudits,
-          priorityOnly: isPriority,
-        );
-
-        // Skeleton hanya saat load pertama, atau saat refresh dan memang ada item
-        // yang akan tampil. Kalau hasil akhirnya kosong, tetap tampilkan empty state.
-        final showSkeleton =
-            isLoading && (_isFirstLoad || cachedVisible.isNotEmpty);
-
-        final skeletonCount = _isFirstLoad ? 3 : cachedVisible.length;
-        final skeletonList = List.generate(
-          skeletonCount,
-          (_) => AuditEntity(
-            id: '',
-            scheduleId: '',
-            title: 'Loading Audit Title Here',
-            auditorName: 'Loading Auditor Name',
-            isoTemplates: const ['ISO 9001:2015'],
-            department: 'Department Name',
-            date: DateTime.now(),
-            description: '',
-            isPriority: false,
-            isFinished: false,
-          ),
-        );
-
-        final displayList =
-            showSkeleton
-                ? skeletonList
-                : _applyFilter(audits, priorityOnly: isPriority);
-
-        Future<void> onRefresh() async {
-          context.read<AuditBloc>().add(const LoadAudits());
-          await context.read<AuditBloc>().stream.firstWhere(
-            (s) => s is AuditLoaded || s is AuditError,
+              ],
+            ),
           );
         }
 
-        // ✅ FIX: Hanya tampilkan "No Audit Data" kalau sudah selesai loading
-        // dan benar-benar kosong
-        if (!showSkeleton && displayList.isEmpty) {
+        final isLoading = loader.isFirstLoading;
+
+        // Kosong setelah selesai memuat.
+        if (!isLoading && loader.items.isEmpty) {
           return RefreshIndicator(
             color: AppColors.primary,
-            onRefresh: onRefresh,
+            onRefresh: loader.reload,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
@@ -392,108 +319,131 @@ class _AuditListViewState extends State<_AuditListView> {
           );
         }
 
+        final audits = isLoading ? _skeletonList() : loader.items;
+
+        // Kalau halaman pertama belum memenuhi layar, tidak ada scroll yang
+        // memicu load-more, jadi dicek setelah frame.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _maybeLoadMore(loader, controller);
+        });
+
         return RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: onRefresh,
+          onRefresh: loader.reload,
           child: Skeletonizer(
-            // Skeletonizer hanya aktif saat first load
-            enabled: showSkeleton,
+            enabled: isLoading,
             child: ListView.builder(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 100),
-              itemCount: displayList.length,
+              itemCount: audits.length + 1, // +1 untuk footer
               itemBuilder: (context, index) {
-                final audit = displayList[index];
-                return AuditCard(
-                  audit: audit,
-
-                  onEdit:
-                      !_role.canCreateAudit
-                          ? null
-                          : () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder:
-                                    (_) => BlocProvider.value(
-                                      value: context.read<AuditBloc>(),
-                                      child: AuditFormPage(audit: audit),
-                                    ),
-                              ),
-                            );
-                          },
-
-                  onChecklist:
-                      audit.isFinished
-                          ? null
-                          // Auditee tidak mengerjakan checklist sama sekali;
-                          // Auditor hanya untuk audit yang dia jadi PIC-nya.
-                          : !_role.canRunChecklist ||
-                              (_role == UserRole.auditorInternal &&
-                                  audit.auditorName != _userName)
-                          ? null
-                          : () async {
-                            await Navigator.push<bool>(
-                              context,
-                              MaterialPageRoute(
-                                builder:
-                                    (_) => BlocProvider.value(
-                                      value: context.read<AuditBloc>(),
-                                      child: AuditChecklistPage(audit: audit),
-                                    ),
-                              ),
-                            );
-                          },
-
-                  onDelete:
-                      !_role.canCreateAudit
-                          ? null
-                          : () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder:
-                                  (ctx) => AlertDialog(
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    title: const Text('Delete Audit?'),
-                                    content: Text(
-                                      'Audit "${audit.title}" will be deleted permanently.',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed:
-                                            () => Navigator.pop(ctx, false),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.danger,
-                                          foregroundColor: Colors.white,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                        ),
-                                        onPressed:
-                                            () => Navigator.pop(ctx, true),
-                                        child: const Text('Delete'),
-                                      ),
-                                    ],
-                                  ),
-                            );
-                            if (confirmed == true && context.mounted) {
-                              context.read<AuditBloc>().add(
-                                DeleteAuditEvent(audit: audit),
-                              );
-                            }
-                          },
-                );
+                if (index == audits.length) return _buildFooter(loader);
+                return _buildCard(audits[index]);
               },
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildFooter(PagedLoader<AuditEntity> loader) {
+    if (loader.isLoadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
+    if (loader.loadMoreError != null) {
+      return TextButton(
+        onPressed: () => loader.loadMore(retry: true),
+        child: Text(loader.loadMoreError!),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildCard(AuditEntity audit) {
+    return AuditCard(
+      audit: audit,
+
+      onEdit: !_role.canCreateAudit
+          ? null
+          : () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BlocProvider.value(
+                    value: context.read<AuditBloc>(),
+                    child: AuditFormPage(audit: audit),
+                  ),
+                ),
+              );
+            },
+
+      onChecklist: audit.isFinished
+          ? null
+          // Auditee tidak mengerjakan checklist sama sekali;
+          // Auditor hanya untuk audit yang dia jadi PIC-nya.
+          : !_role.canRunChecklist ||
+                (_role == UserRole.auditorInternal &&
+                    audit.auditorName != _userName)
+          ? null
+          : () async {
+              await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BlocProvider.value(
+                    value: context.read<AuditBloc>(),
+                    child: AuditChecklistPage(audit: audit),
+                  ),
+                ),
+              );
+            },
+
+      onDelete: !_role.canCreateAudit
+          ? null
+          : () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  title: const Text('Delete Audit?'),
+                  content: Text(
+                    'Audit "${audit.title}" will be deleted permanently.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.danger,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Delete'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed == true && mounted) {
+                context.read<AuditBloc>().add(DeleteAuditEvent(audit: audit));
+              }
+            },
     );
   }
 }

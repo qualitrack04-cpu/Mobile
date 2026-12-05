@@ -1,6 +1,7 @@
 import 'package:audit/data/datasources/audit_remote_datasource.dart';
 import 'package:audit/domain/entities/audit_entity.dart';
 import 'package:audit/domain/repositories/audit_repository.dart';
+import 'package:core_services/services/paged_result.dart';
 
 class AuditRepositoryImpl implements AuditRepository {
   final AuditRemoteDatasource datasource; // ✅ Ganti dari AuditDatasource
@@ -18,6 +19,16 @@ class AuditRepositoryImpl implements AuditRepository {
     } catch (e) {
       rethrow; // pesan sudah bersih dari datasource, teruskan apa adanya
     }
+  }
+  
+  @override
+  Future<PagedResult<AuditEntity>> getAuditsPage({
+    String filter = 'all',
+    int page = 1,
+    int size = 10,
+  }) async {
+    // Pesan error dari datasource sudah bersih, teruskan apa adanya.
+    return datasource.getAuditsPage(filter: filter, page: page, size: size);
   }
 
   @override
