@@ -41,6 +41,26 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
   List<Map<String, dynamic>> _findings = [];
   final Map<String, List<String>> _evidencesMap =
       {}; // mapping responseId -> list of image URLs
+  bool _sessionFinished = false;
+  bool _isFinishing = false;
+
+  /// Membersihkan state lokal. Backend sudah menyelesaikan sesi saat summary
+  /// di-submit, jadi /complete tidak dipanggil dari sini.
+  Future<void> _finishSession() async {
+    if (_sessionFinished) return;
+    _sessionFinished = true;
+
+    final prefs = await SharedPreferences.getInstance();
+    final sessionKey = 'audit_session_${widget.audit.scheduleId}';
+    await prefs.remove(sessionKey);
+    await prefs.remove('${sessionKey}_state');
+
+    if (mounted) {
+      context.read<AuditBloc>().add(
+        MarkAuditFinishedEvent(audit: widget.audit, isFinished: true),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -183,7 +203,7 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
 
   Widget _buildAuditDetailCard() {
     final dateStr = AppClock.formatDate(widget.audit.date, convert: false);
-    
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -517,7 +537,7 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Leave Audit Report Preview?',
+                    'Finish this audit?',
                     style: GoogleFonts.inter(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -527,7 +547,7 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'You have not generated the PDF yet. Go to Dashboard or stay on this page to create your PDF report.',
+                    'If you leave now, this audit will be marked as finished and the report will be available in the Audit Report list. You can view or download the PDF from there.',
                     style: GoogleFonts.inter(
                       fontSize: 14,
                       color: Colors.grey[700],
@@ -540,13 +560,8 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () {
-                        Navigator.of(
-                          context,
-                          rootNavigator: true,
-                        ).pushNamedAndRemoveUntil(
-                          '/dashboard',
-                          (route) => false,
-                        );
+                        Navigator.pop(context); // tutup dialog
+                        _goToDashboard();
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF003B5C),
@@ -592,11 +607,31 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
     );
   }
 
-  void _goToDashboard() {
+  Future<void> _goToDashboard() async {
+    if (_isFinishing) return;
+    _isFinishing = true;
+    await _finishSession();
+    _isFinishing = false;
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(
       context,
       rootNavigator: true,
     ).pushNamedAndRemoveUntil('/dashboard', (route) => false);
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Audit finished. The report is available in the Audit Report list.',
+          ),
+          backgroundColor: Colors.green.shade600,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+        ),
+      );
   }
 
   Future<void> _viewPdf() async {
@@ -683,20 +718,7 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
 
       await file.writeAsBytes(bytes);
 
-      // Tandai sesi selesai
-      try {
-        final datasource = GetIt.instance<ChecklistRemoteDatasource>();
-        await datasource.markSessionComplete(widget.sessionId);
-        final prefs = await SharedPreferences.getInstance();
-        final sessionKey = 'audit_session_${widget.audit.scheduleId}';
-        await prefs.remove(sessionKey);
-        await prefs.remove('${sessionKey}_state');
-        if (mounted) {
-          context.read<AuditBloc>().add(
-            MarkAuditFinishedEvent(audit: widget.audit, isFinished: true),
-          );
-        }
-      } catch (_) {}
+      await _finishSession();
 
       if (mounted) {
         await NotificationService().showDownloadNotification(
@@ -766,8 +788,10 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
             builder:
                 (_) => PdfSuccessDialog(
                   sessionId: widget.sessionId,
-                  loadThumbnailBytes: () =>
-                      GetIt.I<ReportPdfService>().fetchBytes(widget.sessionId),
+                  loadThumbnailBytes:
+                      () => GetIt.I<ReportPdfService>().fetchBytes(
+                        widget.sessionId,
+                      ),
                   onView: () {
                     _viewPdf();
                   },

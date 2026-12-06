@@ -1098,10 +1098,7 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        onPressed:
-                            (isLoading || _isInitializing || _submitLocked)
-                                ? null
-                                : handleSubmitPress,
+                        onPressed: () => Navigator.pop(ctx),
                         child: Text(
                           'Understand',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
