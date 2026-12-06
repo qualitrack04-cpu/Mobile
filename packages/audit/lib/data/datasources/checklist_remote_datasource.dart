@@ -352,6 +352,14 @@ class ChecklistRemoteDatasource {
       }
       return null;
     } catch (e) {
+      if (e is DioException) {
+        debugPrint(
+          'UPLOAD EVIDENCE ERROR type=${e.type} '
+          'status=${e.response?.statusCode} data=${e.response?.data}',
+        );
+      } else {
+        debugPrint('UPLOAD EVIDENCE ERROR $e');
+      }
       return null;
     }
   }

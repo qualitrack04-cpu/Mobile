@@ -341,6 +341,7 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
       final XFile? image = await picker.pickImage(
         source: fromCamera ? ImageSource.camera : ImageSource.gallery,
         imageQuality: 80,
+        maxWidth: 1080, // tambah ini
       );
 
       if (image != null) {
@@ -1169,7 +1170,11 @@ class _EditEvidenceDialogState extends State<_EditEvidenceDialog> {
 
   Future<void> _pickNewImage(ImageSource source) async {
     final picker = ImagePicker();
-    final image = await picker.pickImage(source: source, imageQuality: 80);
+    final image = await picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1080, // tambah ini
+    );
     if (image != null) {
       setState(() {
         localImagePath = image.path;
