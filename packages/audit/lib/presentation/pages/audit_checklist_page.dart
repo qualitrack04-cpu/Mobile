@@ -680,13 +680,13 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
       _existingSummary = summaryText;
       final datasource = GetIt.instance<ChecklistRemoteDatasource>();
 
-      await datasource.submitAuditSummary(
-        sessionId: _sessionId!,
-        content: summaryText,
-      );
       await datasource.submitChecklistResponses(
         sessionId: _sessionId!,
         checklists: _checklists,
+      );
+      await datasource.submitAuditSummary(
+        sessionId: _sessionId!,
+        content: summaryText,
       );
 
       // State PREVIEW baru ditandai setelah semuanya sukses.
