@@ -197,6 +197,18 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
       final responses = results[0] as Map<String, Map<String, dynamic>>;
       final findings = results[1] as Map<String, Map<String, dynamic>>;
       final summaryStr = results[2] as String?;
+      // Ambil evidence semua item Pass sekaligus sebelum UI ditampilkan.
+      final evidenceUrls = <String, String>{};
+      await Future.wait([
+        for (final c in _checklists)
+          if (responses[c.id]?['isPassed'] == true &&
+              responses[c.id]?['responseId'] != null)
+            datasource
+                .getAuditEvidence(responses[c.id]!['responseId'] as String)
+                .then((url) {
+                  if (url != null) evidenceUrls[c.id] = url;
+                }),
+      ]);
 
       if (!mounted) return;
       setState(() {
@@ -210,15 +222,10 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
             checklist.responseId =
                 responses[checklist.id]!['responseId'] as String?;
 
-            if (checklist.responseId != null) {
-              datasource.getAuditEvidence(checklist.responseId!).then((url) {
-                if (url != null && mounted) {
-                  setState(() {
-                    checklist.evidencePath = url;
-                    checklist.hasEvidence = true;
-                  });
-                }
-              });
+            final url = evidenceUrls[checklist.id];
+            if (url != null) {
+              checklist.evidencePath = url;
+              checklist.hasEvidence = true;
             }
           }
           if (findings.containsKey(checklist.id)) {
