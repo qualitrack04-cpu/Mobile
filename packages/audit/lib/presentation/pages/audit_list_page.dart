@@ -70,11 +70,12 @@ class _AuditListViewState extends State<_AuditListView> {
   PagedLoader<AuditEntity> _newLoader(String filter) {
     return PagedLoader<AuditEntity>(
       idOf: (a) => a.id,
-      fetch: (page, size) => GetIt.instance<GetAuditsPage>()(
-        filter: filter,
-        page: page,
-        size: size,
-      ),
+      fetch:
+          (page, size) => GetIt.instance<GetAuditsPage>()(
+            filter: filter,
+            page: page,
+            size: size,
+          ),
     );
   }
 
@@ -121,7 +122,7 @@ class _AuditListViewState extends State<_AuditListView> {
 
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars() // sebelumnya: hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Row(
@@ -222,35 +223,37 @@ class _AuditListViewState extends State<_AuditListView> {
             ),
           ],
         ),
-        floatingActionButton: !_role.canCreateAudit
-            ? null
-            : SizedBox(
-                width: fabSize,
-                height: fabSize,
-                child: FloatingActionButton(
-                  backgroundColor: AppColors.primaryLight,
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(fabSize * 0.25),
-                  ),
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => BlocProvider.value(
-                          value: context.read<AuditBloc>(),
-                          child: const AuditFormPage(),
+        floatingActionButton:
+            !_role.canCreateAudit
+                ? null
+                : SizedBox(
+                  width: fabSize,
+                  height: fabSize,
+                  child: FloatingActionButton(
+                    backgroundColor: AppColors.primaryLight,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(fabSize * 0.25),
+                    ),
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder:
+                              (_) => BlocProvider.value(
+                                value: context.read<AuditBloc>(),
+                                child: const AuditFormPage(),
+                              ),
                         ),
-                      ),
-                    );
-                  },
-                  child: Icon(
-                    Icons.add,
-                    size: fabSize * 0.45,
-                    color: Colors.white,
+                      );
+                    },
+                    child: Icon(
+                      Icons.add,
+                      size: fabSize * 0.45,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
       ),
     );
   }
@@ -374,76 +377,90 @@ class _AuditListViewState extends State<_AuditListView> {
     return AuditCard(
       audit: audit,
 
-      onEdit: !_role.canCreateAudit
-          ? null
-          : () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => BlocProvider.value(
-                    value: context.read<AuditBloc>(),
-                    child: AuditFormPage(audit: audit),
-                  ),
-                ),
-              );
-            },
-
-      onChecklist: audit.isFinished
-          ? null
-          // Auditee tidak mengerjakan checklist sama sekali;
-          // Auditor hanya untuk audit yang dia jadi PIC-nya.
-          : !_role.canRunChecklist ||
-                (_role == UserRole.auditorInternal &&
-                    audit.auditorName != _userName)
-          ? null
-          : () async {
-              await Navigator.push<bool>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => BlocProvider.value(
-                    value: context.read<AuditBloc>(),
-                    child: AuditChecklistPage(audit: audit),
-                  ),
-                ),
-              );
-            },
-
-      onDelete: !_role.canCreateAudit
-          ? null
-          : () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  title: const Text('Delete Audit?'),
-                  content: Text(
-                    'Audit "${audit.title}" will be deleted permanently.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.danger,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+      onEdit:
+          !_role.canCreateAudit
+              ? null
+              : () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder:
+                        (_) => BlocProvider.value(
+                          value: context.read<AuditBloc>(),
+                          child: AuditFormPage(audit: audit),
                         ),
+                  ),
+                );
+              },
+
+      onChecklist:
+          audit.isFinished
+              ? null
+              // Auditee tidak mengerjakan checklist sama sekali;
+              // Auditor hanya untuk audit yang dia jadi PIC-nya.
+              : !_role.canRunChecklist ||
+                  (_role == UserRole.auditorInternal &&
+                      audit.auditorName != _userName)
+              ? null
+              : () async {
+                await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder:
+                        (_) => BlocProvider.value(
+                          value: context.read<AuditBloc>(),
+                          child: AuditChecklistPage(audit: audit),
+                        ),
+                  ),
+                );
+              },
+
+      onChecklistBlocked:
+          audit.isFinished
+              ? null
+              : () => _showSnack(
+                'You cannot open this checklist because it is not your assigned task.',
+                isError: true,
+              ),
+
+      onDelete:
+          !_role.canCreateAudit
+              ? null
+              : () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder:
+                      (ctx) => AlertDialog(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        title: const Text('Delete Audit?'),
+                        content: Text(
+                          'Audit "${audit.title}" will be deleted permanently.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.danger,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Delete'),
+                          ),
+                        ],
                       ),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Delete'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed == true && mounted) {
-                context.read<AuditBloc>().add(DeleteAuditEvent(audit: audit));
-              }
-            },
+                );
+                if (confirmed == true && mounted) {
+                  context.read<AuditBloc>().add(DeleteAuditEvent(audit: audit));
+                }
+              },
     );
   }
 }

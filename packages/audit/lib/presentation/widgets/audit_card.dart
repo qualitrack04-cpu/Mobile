@@ -8,6 +8,7 @@ class AuditCard extends StatelessWidget {
   final AuditEntity audit;
   final VoidCallback? onEdit;
   final VoidCallback? onChecklist;
+  final VoidCallback? onChecklistBlocked;
   final VoidCallback? onDelete;
 
   const AuditCard({
@@ -15,6 +16,7 @@ class AuditCard extends StatelessWidget {
     required this.audit,
     this.onEdit,
     this.onChecklist,
+    this.onChecklistBlocked,
     this.onDelete,
   });
 
@@ -363,33 +365,36 @@ class AuditCard extends StatelessWidget {
         Expanded(
           flex: 5,
 
-          child: SizedBox(
-            height: 46,
+          child: BlockedTapDetector(
+            blocked: onChecklist == null && onChecklistBlocked != null,
+            onBlockedTap: onChecklistBlocked ?? () {},
+            child: SizedBox(
+              height: 46,
 
-            child: ElevatedButton(
-              onPressed: onChecklist,
+              child: ElevatedButton(
+                onPressed: onChecklist,
 
-              style: ElevatedButton.styleFrom(
-                elevation: 3,
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: Colors.grey.shade300,
-                disabledForegroundColor: Colors.grey.shade500,
-                // ✅ padding dikurangi supaya teks tidak terpotong di layar sempit
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                style: ElevatedButton.styleFrom(
+                  elevation: 3,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: Colors.grey.shade300,
+                  disabledForegroundColor: Colors.grey.shade500,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
 
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-              ),
 
-              child: Text(
-                'Audit Checklist',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                child: Text(
+                  'Audit Checklist',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

@@ -49,7 +49,6 @@ class _DashboardPageState extends State<DashboardPage>
   late final DashboardViewModel _viewModel;
   final ReportPdfService _pdfService = GetIt.I<ReportPdfService>();
 
-  bool _isShowingAuditAccessNotice = false;
   bool _isOpeningAuditChecklist = false;
   bool _showCalendar = false;
 
@@ -138,20 +137,23 @@ class _DashboardPageState extends State<DashboardPage>
           const SizedBox(height: 14),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
-            child: _showCalendar
-                ? AuditCalendarCard(
-                    key: const ValueKey('calendar'),
-                    month: _viewModel.calendarMonth,
-                    schedule: _viewModel.calendarSchedule,
-                    onMonthChanged: _viewModel.changeCalendarMonth,
-                    onAuditTap: _openAuditChecklist,
-                  )
-                : UpcomingAuditsCard(
-                    key: const ValueKey('list'),
-                    audits: UpcomingAuditItem.fromSchedule(_viewModel.schedule),
-                    onAuditTap: _openAuditChecklist,
-                    onViewAll: widget.onOpenAuditPlan,
-                  ),
+            child:
+                _showCalendar
+                    ? AuditCalendarCard(
+                      key: const ValueKey('calendar'),
+                      month: _viewModel.calendarMonth,
+                      schedule: _viewModel.calendarSchedule,
+                      onMonthChanged: _viewModel.changeCalendarMonth,
+                      onAuditTap: _openAuditChecklist,
+                    )
+                    : UpcomingAuditsCard(
+                      key: const ValueKey('list'),
+                      audits: UpcomingAuditItem.fromSchedule(
+                        _viewModel.schedule,
+                      ),
+                      onAuditTap: _openAuditChecklist,
+                      onViewAll: widget.onOpenAuditPlan,
+                    ),
           ),
           const SizedBox(height: 24),
           _buildSectionTitle('COMPLIANCE SCORE'),
@@ -287,7 +289,9 @@ class _DashboardPageState extends State<DashboardPage>
           (role.canRunChecklist && isAssignedAuditor);
 
       if (!hasAccess) {
-        _showAuditAccessNotice('You do not have access to this audit');
+        _showAuditAccessNotice(
+          'You cannot open this checklist because it is not your assigned task.',
+        );
         return;
       }
 
@@ -315,13 +319,28 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   void _showAuditAccessNotice(String message) {
-    if (_isShowingAuditAccessNotice || !mounted) return;
+    if (!mounted) return;
 
-    _isShowingAuditAccessNotice = true;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)))
-        .closed
-        .whenComplete(() => _isShowingAuditAccessNotice = false);
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white, size: 18),
+              const SizedBox(width: 10),
+              Expanded(child: Text(message)),
+            ],
+          ),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          margin: const EdgeInsets.all(12),
+          duration: const Duration(seconds: 4),
+        ),
+      );
   }
 
   // ------------------------------------------------------------------ PDF
