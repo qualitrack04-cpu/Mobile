@@ -53,8 +53,9 @@ class _CapaListViewState extends State<_CapaListView> {
     super.initState();
     _loader = PagedLoader<Capa>(
       idOf: (c) => c.id,
-      fetch: (page, size) =>
-          GetIt.instance<GetCapasPage>()(page: page, size: size),
+      fetch:
+          (page, size) =>
+              GetIt.instance<GetCapasPage>()(page: page, size: size),
     )..reload();
     _scrollController.addListener(_maybeLoadMore);
     _loadUserRole();
@@ -76,7 +77,7 @@ class _CapaListViewState extends State<_CapaListView> {
       _loader.reload();
     }
   }
-  
+
   void _maybeLoadMore() {
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 400) {
@@ -216,11 +217,12 @@ class _CapaListViewState extends State<_CapaListView> {
               children: [
                 for (var i = 0; i < capas.length; i++)
                   _CapaCard(
-                    key: capas[i].id.isEmpty
-                        ? ValueKey('skeleton_$i')
-                        : ValueKey(
-                            '${capas[i].id}-${capas[i].status}-$_failedRefresh',
-                          ),
+                    key:
+                        capas[i].id.isEmpty
+                            ? ValueKey('skeleton_$i')
+                            : ValueKey(
+                              '${capas[i].id}-${capas[i].status}-$_failedRefresh',
+                            ),
                     capa: capas[i],
                     role: _role,
                     userId: _userId,
@@ -271,10 +273,11 @@ class _CapaListViewState extends State<_CapaListView> {
                       final result = await Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => BlocProvider.value(
-                            value: bloc,
-                            child: const CapaFormPage(),
-                          ),
+                          builder:
+                              (_) => BlocProvider.value(
+                                value: bloc,
+                                child: const CapaFormPage(),
+                              ),
                         ),
                       );
 
@@ -316,6 +319,7 @@ class _CapaCard extends StatefulWidget {
 class _CapaCardState extends State<_CapaCard> {
   late String _currentStatus;
   bool _isSaving = false;
+
   /// Auditee hanya boleh sampai Pending Verification.
   /// Status Closed khusus Quality Manager / Auditor Internal.
   List<String> get _availableStatuses {
@@ -519,6 +523,38 @@ class _CapaCardState extends State<_CapaCard> {
             fontWeight: FontWeight.w600,
             color: textColor,
           ),
+        ),
+      );
+    }
+
+    if (_isSaving) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _currentStatus,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+          ],
         ),
       );
     }
