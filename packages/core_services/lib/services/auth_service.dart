@@ -235,7 +235,6 @@ class AuthService {
     }
   }
 
-  // Logout
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -244,6 +243,13 @@ class AuthService {
     await prefs.remove('user_id');
     await prefs.remove('user_email');
     await prefs.remove('user_photo');
+
+    // Hapus session audit yang tersimpan (audit_session_<id> dan
+    // audit_session_<id>_state / _skip_redirect), supaya akun lain
+    // di HP yang sama tidak memakai ulang session ini.
+    for (final key in prefs.getKeys().where((k) => k.startsWith('audit_session_')).toList()) {
+      await prefs.remove(key);
+    }
   }
 
   // Ambil data user yang sedang login

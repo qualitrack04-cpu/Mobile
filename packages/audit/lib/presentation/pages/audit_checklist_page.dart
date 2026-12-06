@@ -57,6 +57,7 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
   bool _isSaving = false; // proses simpan ke server berjalan
   bool _isSummarySheetOpen = false; // sheet summary sedang terbuka
   bool get _submitLocked => _isSaving || _isSummarySheetOpen;
+  String _userId = '';
 
   @override
   void initState() {
@@ -76,11 +77,14 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
     _createSession();
   }
 
-  String get _sessionKey => 'audit_session_${widget.audit.scheduleId}';
+  // audit_checklist_page.dart
+  String get _sessionKey =>
+      'audit_session_${_userId}_${widget.audit.scheduleId}';
 
   Future<void> _createSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _userId = prefs.getString('user_id') ?? '';
 
       final savedSessionId = prefs.getString(_sessionKey);
       if (savedSessionId != null) {
@@ -598,12 +602,48 @@ class _AuditChecklistViewState extends State<_AuditChecklistView> {
       builder: (ctx) {
         return _EditEvidenceDialog(
           checklist: checklist,
-          onUpload: (newPath) {
-            setState(() {
-              checklist.evidencePath = newPath;
-              checklist.hasEvidence = true;
-            });
-            _showSuccessPopup();
+          onUpload: (newPath) async {
+            if (checklist.responseId == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Waiting for the server response. Please try uploading again.',
+                  ),
+                ),
+              );
+              return;
+            }
+
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => const Center(child: CircularProgressIndicator()),
+            );
+
+            final uploadedUrl =
+                await GetIt.instance<ChecklistRemoteDatasource>()
+                    .uploadAuditEvidence(checklist.responseId!, newPath);
+
+            if (!mounted) return;
+            Navigator.pop(context); // tutup loading
+
+            if (uploadedUrl != null) {
+              setState(() {
+                checklist.evidencePath =
+                    uploadedUrl; // URL server, bukan path lokal
+                checklist.hasEvidence = true;
+              });
+              _showSuccessPopup();
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Upload failed. Make sure the image format is supported.',
+                  ),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
           },
           onRemove: () {
             // Panggil API untuk menghapus foto secara permanen dari server
@@ -1311,62 +1351,51 @@ class _EditEvidenceDialogState extends State<_EditEvidenceDialog> {
               if (localImagePath != null && !isNewImage) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child:
-                      localImagePath!.startsWith('http')
-                          ? Image.network(
-                            ApiService.fixImageUrl(localImagePath!),
-                            width: double.infinity,
-                            height: 180,
-                            fit: BoxFit.cover,
-                            loadingBuilder: (context, child, loadingProgress) {
-                              if (loadingProgress == null) return child;
-                              return Container(
-                                width: double.infinity,
-                                height: 180,
-                                color: Colors.grey[100],
-                                child: Center(
-                                  child: CircularProgressIndicator(
-                                    value:
-                                        loadingProgress.expectedTotalBytes !=
-                                                null
-                                            ? loadingProgress
-                                                    .cumulativeBytesLoaded /
-                                                loadingProgress
-                                                    .expectedTotalBytes!
-                                            : null,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              );
-                            },
-                            errorBuilder:
-                                (context, error, stackTrace) => Container(
-                                  width: double.infinity,
-                                  height: 180,
-                                  color: Colors.grey[200],
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.broken_image,
-                                        color: Colors.grey,
-                                        size: 40,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const Text(
-                                        'Failed to load image',
-                                        style: TextStyle(color: Colors.grey),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                          )
-                          : Image.file(
-                            File(localImagePath!),
-                            width: double.infinity,
-                            height: 180,
-                            fit: BoxFit.cover,
+                  child: Image.network(
+                    ApiService.fixImageUrl(localImagePath!),
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        width: double.infinity,
+                        height: 180,
+                        color: Colors.grey[100],
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            value:
+                                loadingProgress.expectedTotalBytes != null
+                                    ? loadingProgress.cumulativeBytesLoaded /
+                                        loadingProgress.expectedTotalBytes!
+                                    : null,
+                            color: AppColors.primary,
                           ),
+                        ),
+                      );
+                    },
+                    errorBuilder:
+                        (context, error, stackTrace) => Container(
+                          width: double.infinity,
+                          height: 180,
+                          color: Colors.grey[200],
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.broken_image,
+                                color: Colors.grey,
+                                size: 40,
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Failed to load image',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(

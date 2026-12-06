@@ -347,7 +347,8 @@ class ChecklistRemoteDatasource {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return response.data['url'] as String?; // Kembalikan URL gambar
+        final url = response.data['url'] as String?;
+        return url == null ? null : ApiService.fixImageUrl(url);
       }
       return null;
     } catch (e) {
@@ -361,7 +362,8 @@ class ChecklistRemoteDatasource {
         '/api/uploads/audit-response/$responseId',
       );
       if (data.isNotEmpty) {
-        return data.first['url'] as String?; // Ambil URL gambar pertama
+        final url = data.first['url'] as String?;
+        return url == null ? null : ApiService.fixImageUrl(url);
       }
       return null;
     } catch (e) {
