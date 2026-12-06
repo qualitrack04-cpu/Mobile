@@ -120,69 +120,78 @@ class _AuditReportPreviewPageState extends State<AuditReportPreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(
-        0xFFF2F5F8,
-      ), // Warna background abu-abu terang sesuai desain
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF0F3659)),
-          onPressed: () => _showExitConfirmation(),
-        ),
-        title: Text(
-          'Audit Report Preview',
-          style: GoogleFonts.inter(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F3659),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _showExitConfirmation();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(
+          0xFFF2F5F8,
+        ), // Warna background abu-abu terang sesuai desain
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Color(0xFF0F3659)),
+            onPressed: () => _showExitConfirmation(),
+          ),
+          title: Text(
+            'Audit Report Preview',
+            style: GoogleFonts.inter(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF0F3659),
+            ),
           ),
         ),
-      ),
-      body: Stack(
-        children: [
-          _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _errorMessage.isNotEmpty
-              ? Center(
-                child: Text(
-                  _errorMessage,
-                  style: const TextStyle(color: Colors.red),
+        body: Stack(
+          children: [
+            _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _errorMessage.isNotEmpty
+                ? Center(
+                  child: Text(
+                    _errorMessage,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                )
+                : ListView(
+                  padding: const EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 16,
+                    bottom: 100,
+                  ), // Bottom padding for sticky button
+                  children: [
+                    _buildSectionTitle('Audit Detail'),
+                    _buildAuditDetailCard(),
+                    const SizedBox(height: 24),
+
+                    _buildSectionTitle('Audit Summary'),
+                    _buildSummaryCard(),
+                    const SizedBox(height: 24),
+
+                    _buildSectionTitle('Checklist Result'),
+                    ..._responses.map(
+                      (resp) => _buildChecklistResultCard(resp),
+                    ),
+
+                    const SizedBox(height: 24),
+                  ],
                 ),
-              )
-              : ListView(
-                padding: const EdgeInsets.only(
-                  left: 16,
-                  right: 16,
-                  top: 16,
-                  bottom: 100,
-                ), // Bottom padding for sticky button
-                children: [
-                  _buildSectionTitle('Audit Detail'),
-                  _buildAuditDetailCard(),
-                  const SizedBox(height: 24),
 
-                  _buildSectionTitle('Audit Summary'),
-                  _buildSummaryCard(),
-                  const SizedBox(height: 24),
-
-                  _buildSectionTitle('Checklist Result'),
-                  ..._responses.map((resp) => _buildChecklistResultCard(resp)),
-
-                  const SizedBox(height: 24),
-                ],
+            // Sticky Button
+            if (!_isLoading && _errorMessage.isEmpty)
+              Positioned(
+                bottom: 24,
+                left: 24,
+                right: 24,
+                child: _buildStickyButton(),
               ),
-
-          // Sticky Button
-          if (!_isLoading && _errorMessage.isEmpty)
-            Positioned(
-              bottom: 24,
-              left: 24,
-              right: 24,
-              child: _buildStickyButton(),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
