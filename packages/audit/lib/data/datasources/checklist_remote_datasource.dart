@@ -21,9 +21,14 @@ class ChecklistRemoteDatasource {
   }) async {
     try {
       final all = await ChecklistTemplateInfo.fetchAll(apiService);
-      for (final t in all) {
-        if (t.matches(isoTemplate, department)) return t.id;
-      }
+      final matches =
+          all.where((t) => t.matches(isoTemplate, department)).toList();
+      if (matches.isEmpty) return null;
+
+      // Utamakan template yang punya item. Kalau semuanya kosong,
+      // tetap kembalikan yang pertama supaya muncul "No checklist available".
+      final withItems = matches.where((t) => (t.itemCount ?? 1) > 0);
+      return (withItems.isNotEmpty ? withItems.first : matches.first).id;
     } catch (e) {
       if (kDebugMode) debugPrint('Error findChecklistId: $e');
     }

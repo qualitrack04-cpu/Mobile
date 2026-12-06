@@ -9,6 +9,7 @@ class ChecklistTemplateInfo {
     required this.title,
     required this.standard,
     required this.department,
+    this.itemCount,
   });
 
   final String id;
@@ -22,6 +23,7 @@ class ChecklistTemplateInfo {
   /// Field `departmentName`, mis. "Production".
   final String department;
 
+  final int? itemCount;
   /// "ISO 14001:2015" dan "ISO14001" sama-sama jadi "iso14001".
   static String standardKey(String raw) {
     final text = raw.trim();
@@ -85,6 +87,7 @@ class ChecklistTemplateInfo {
           (json['departmentName'] ?? json['department'] ?? '')
               .toString()
               .trim(),
+      itemCount: (json['itemCount'] as num?)?.toInt(),
     );
   }
 
